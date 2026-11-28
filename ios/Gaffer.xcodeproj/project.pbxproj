@@ -1,0 +1,508 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		050490BD389F1C3CA5B834B9 /* CameraLinkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66BE8737390AE14F5C6BCA46 /* CameraLinkView.swift */; };
+		16389C1C76B7A1BEB958F34B /* FloorSketch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C2A32ED394854421B4E9941 /* FloorSketch.swift */; };
+		168BDE559C83101FAD0AA6B5 /* LookView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B14ABC3BD523112AF3B3B75 /* LookView.swift */; };
+		1A864B1BC713720A2D7C8DDC /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468740637AD1856F51C77DC1 /* SettingsView.swift */; };
+		2D7AD4C737B505912C00D4DE /* LiveGuideScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FD5CE188D599674288AAF85 /* LiveGuideScreen.swift */; };
+		3037BE07C96550872CC458CC /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82F45BA751B77F502F039847 /* Theme.swift */; };
+		361BD8AC0782658DF2524871 /* GuideVoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE162BEDEC417F7CBB41A720 /* GuideVoice.swift */; };
+		38475B5463E33E13A7C042AA /* RefineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6A17E6CBD358EAC202BD872 /* RefineView.swift */; };
+		3AB8BA5BC19A95D3F3C983DE /* LightStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 326AF6F64C8F99B05864AC7B /* LightStore.swift */; };
+		52AF60D27DE33E07656856FD /* ShootModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBFB92709D9BA463CF9BB2BF /* ShootModel.swift */; };
+		5CF81E6FED89888A37011F01 /* Backend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2E4B8C9F80819A5F86C535 /* Backend.swift */; };
+		6D216297A03ADEEA4AEA5816 /* LiveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAD1D9B6B7000DDC019F7C40 /* LiveView.swift */; };
+		799C9DFB86E3C847C4AF9950 /* FrameSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA42943EB031B65BD52BCA8F /* FrameSource.swift */; };
+		7A67E9F46783C597B4F9238F /* CameraSetupSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CC8177C8BE51F914BF9AB78 /* CameraSetupSection.swift */; };
+		7FEE77130920893C15C57B56 /* ScoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7591FFEF4EAEE6F4AA5E0063 /* ScoutView.swift */; };
+		81945694AD4FBA8244E0C6B2 /* GafferKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5562CB2759AB1113F4413279 /* GafferKit */; };
+		94A501575E6A1A871D35095B /* PlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43EE26CE78384378C3FD45D1 /* PlanView.swift */; };
+		97CCC6EC0A742845A338CB63 /* LightDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAE7359AB044CD83550DD601 /* LightDetailView.swift */; };
+		A4815F8C4CB861A00F14611D /* LightsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B092E5D48043629C2C4583C /* LightsView.swift */; };
+		A875D4DFC89A2FBBE57BD28E /* demo_portrait.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 07E0AE093BB769D57C033A45 /* demo_portrait.jpg */; };
+		A8FE8D4C8E7AA3747EFD7C38 /* LiveSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 731CFE265FC741A5EC74B33F /* LiveSource.swift */; };
+		BE37C3FC4C36DDC8AB055883 /* LiveGuideModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47BA7CF5F0F9B633646DA098 /* LiveGuideModel.swift */; };
+		BFFBDBF373F64015E97D1EDD /* ShootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4558AE23DD7EAA411C09E6BC /* ShootView.swift */; };
+		C10C54CF9A452337748A92C0 /* DiagnosticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E7D8795125704FC84EE0C3E /* DiagnosticsView.swift */; };
+		CCCFA5625CC60ABDA659B234 /* DemoTour.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18430E053D55EA9927BEFB69 /* DemoTour.swift */; };
+		F36E3FDE6D54934EED2382A9 /* GafferApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B92AA7BC9CA6505E9174927 /* GafferApp.swift */; };
+		F48D98B09C63E7DDC931434A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E58164466BDEAD0AB409F7EF /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		07E0AE093BB769D57C033A45 /* demo_portrait.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = demo_portrait.jpg; sourceTree = "<group>"; };
+		18430E053D55EA9927BEFB69 /* DemoTour.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoTour.swift; sourceTree = "<group>"; };
+		2B092E5D48043629C2C4583C /* LightsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightsView.swift; sourceTree = "<group>"; };
+		326AF6F64C8F99B05864AC7B /* LightStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightStore.swift; sourceTree = "<group>"; };
+		43EE26CE78384378C3FD45D1 /* PlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanView.swift; sourceTree = "<group>"; };
+		4558AE23DD7EAA411C09E6BC /* ShootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShootView.swift; sourceTree = "<group>"; };
+		468740637AD1856F51C77DC1 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		47BA7CF5F0F9B633646DA098 /* LiveGuideModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveGuideModel.swift; sourceTree = "<group>"; };
+		4C2A32ED394854421B4E9941 /* FloorSketch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloorSketch.swift; sourceTree = "<group>"; };
+		4E7D8795125704FC84EE0C3E /* DiagnosticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsView.swift; sourceTree = "<group>"; };
+		66BE8737390AE14F5C6BCA46 /* CameraLinkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraLinkView.swift; sourceTree = "<group>"; };
+		6D6917B9AB7B37A3F51AC1E1 /* Gaffer.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Gaffer.xcconfig; sourceTree = "<group>"; };
+		731CFE265FC741A5EC74B33F /* LiveSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveSource.swift; sourceTree = "<group>"; };
+		7591FFEF4EAEE6F4AA5E0063 /* ScoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoutView.swift; sourceTree = "<group>"; };
+		78FDD9D25F857088E2C74562 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		7B2E4B8C9F80819A5F86C535 /* Backend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backend.swift; sourceTree = "<group>"; };
+		82F45BA751B77F502F039847 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		9B14ABC3BD523112AF3B3B75 /* LookView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LookView.swift; sourceTree = "<group>"; };
+		9B92AA7BC9CA6505E9174927 /* GafferApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GafferApp.swift; sourceTree = "<group>"; };
+		9CC8177C8BE51F914BF9AB78 /* CameraSetupSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraSetupSection.swift; sourceTree = "<group>"; };
+		9FD5CE188D599674288AAF85 /* LiveGuideScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveGuideScreen.swift; sourceTree = "<group>"; };
+		AAE7359AB044CD83550DD601 /* LightDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightDetailView.swift; sourceTree = "<group>"; };
+		BA42943EB031B65BD52BCA8F /* FrameSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameSource.swift; sourceTree = "<group>"; };
+		BE162BEDEC417F7CBB41A720 /* GuideVoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuideVoice.swift; sourceTree = "<group>"; };
+		C06EF60C0AE5E14B45C2BA20 /* GafferKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = GafferKit; path = GafferKit; sourceTree = SOURCE_ROOT; };
+		C6A17E6CBD358EAC202BD872 /* RefineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefineView.swift; sourceTree = "<group>"; };
+		CAD1D9B6B7000DDC019F7C40 /* LiveView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveView.swift; sourceTree = "<group>"; };
+		CAF2797A6C8D4F6D35E45649 /* Gaffer.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Gaffer.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		DBFB92709D9BA463CF9BB2BF /* ShootModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShootModel.swift; sourceTree = "<group>"; };
+		E58164466BDEAD0AB409F7EF /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		688ACF26B4D9197004DFCEA2 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				81945694AD4FBA8244E0C6B2 /* GafferKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1A3582C0EF79A9D35F528826 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				6D6917B9AB7B37A3F51AC1E1 /* Gaffer.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		36D924A4EC81766097093D82 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				E58164466BDEAD0AB409F7EF /* Assets.xcassets */,
+				07E0AE093BB769D57C033A45 /* demo_portrait.jpg */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		654BFA80951C71351A0FAE3B /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				CAF2797A6C8D4F6D35E45649 /* Gaffer.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		6AD6B5DA3D8B82FE26CE605F /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				C06EF60C0AE5E14B45C2BA20 /* GafferKit */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		8F5004B687C0AA04FFB50E38 = {
+			isa = PBXGroup;
+			children = (
+				1A3582C0EF79A9D35F528826 /* Config */,
+				ED1CB84EFAE9B7654468B7FA /* Gaffer */,
+				6AD6B5DA3D8B82FE26CE605F /* Packages */,
+				654BFA80951C71351A0FAE3B /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		9B6D57A59B36F77EDF4B634D /* App */ = {
+			isa = PBXGroup;
+			children = (
+				18430E053D55EA9927BEFB69 /* DemoTour.swift */,
+				9B92AA7BC9CA6505E9174927 /* GafferApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		B75E5F50BFE77382484AE7EA /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				66BE8737390AE14F5C6BCA46 /* CameraLinkView.swift */,
+				9CC8177C8BE51F914BF9AB78 /* CameraSetupSection.swift */,
+				4E7D8795125704FC84EE0C3E /* DiagnosticsView.swift */,
+				4C2A32ED394854421B4E9941 /* FloorSketch.swift */,
+				AAE7359AB044CD83550DD601 /* LightDetailView.swift */,
+				2B092E5D48043629C2C4583C /* LightsView.swift */,
+				9FD5CE188D599674288AAF85 /* LiveGuideScreen.swift */,
+				CAD1D9B6B7000DDC019F7C40 /* LiveView.swift */,
+				9B14ABC3BD523112AF3B3B75 /* LookView.swift */,
+				43EE26CE78384378C3FD45D1 /* PlanView.swift */,
+				C6A17E6CBD358EAC202BD872 /* RefineView.swift */,
+				7591FFEF4EAEE6F4AA5E0063 /* ScoutView.swift */,
+				468740637AD1856F51C77DC1 /* SettingsView.swift */,
+				4558AE23DD7EAA411C09E6BC /* ShootView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		B85ADBAB02C03C6AD70DA642 /* Support */ = {
+			isa = PBXGroup;
+			children = (
+				BA42943EB031B65BD52BCA8F /* FrameSource.swift */,
+				BE162BEDEC417F7CBB41A720 /* GuideVoice.swift */,
+				731CFE265FC741A5EC74B33F /* LiveSource.swift */,
+				82F45BA751B77F502F039847 /* Theme.swift */,
+			);
+			path = Support;
+			sourceTree = "<group>";
+		};
+		ED1CB84EFAE9B7654468B7FA /* Gaffer */ = {
+			isa = PBXGroup;
+			children = (
+				78FDD9D25F857088E2C74562 /* Info.plist */,
+				9B6D57A59B36F77EDF4B634D /* App */,
+				FA921A866ABDFD78889AFC08 /* Model */,
+				36D924A4EC81766097093D82 /* Resources */,
+				B85ADBAB02C03C6AD70DA642 /* Support */,
+				B75E5F50BFE77382484AE7EA /* Views */,
+			);
+			path = Gaffer;
+			sourceTree = "<group>";
+		};
+		FA921A866ABDFD78889AFC08 /* Model */ = {
+			isa = PBXGroup;
+			children = (
+				7B2E4B8C9F80819A5F86C535 /* Backend.swift */,
+				326AF6F64C8F99B05864AC7B /* LightStore.swift */,
+				47BA7CF5F0F9B633646DA098 /* LiveGuideModel.swift */,
+				DBFB92709D9BA463CF9BB2BF /* ShootModel.swift */,
+			);
+			path = Model;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		27AEF64D2428BDC2BD27FF4F /* Gaffer */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5471933039949EDF233F81B7 /* Build configuration list for PBXNativeTarget "Gaffer" */;
+			buildPhases = (
+				C3C74B3FB5A199425BDA8E45 /* Sources */,
+				5D16FE3FA5798B3ACE58DB0B /* Resources */,
+				688ACF26B4D9197004DFCEA2 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Gaffer;
+			packageProductDependencies = (
+				5562CB2759AB1113F4413279 /* GafferKit */,
+			);
+			productName = Gaffer;
+			productReference = CAF2797A6C8D4F6D35E45649 /* Gaffer.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		56F38F5E6FCFDFC2282A4523 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					27AEF64D2428BDC2BD27FF4F = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 945E6483003C10A67AFCE2F0 /* Build configuration list for PBXProject "Gaffer" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 8F5004B687C0AA04FFB50E38;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				517CEAE17B118F0F232FF6EF /* XCLocalSwiftPackageReference "GafferKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 654BFA80951C71351A0FAE3B /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				27AEF64D2428BDC2BD27FF4F /* Gaffer */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5D16FE3FA5798B3ACE58DB0B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F48D98B09C63E7DDC931434A /* Assets.xcassets in Resources */,
+				A875D4DFC89A2FBBE57BD28E /* demo_portrait.jpg in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C3C74B3FB5A199425BDA8E45 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5CF81E6FED89888A37011F01 /* Backend.swift in Sources */,
+				050490BD389F1C3CA5B834B9 /* CameraLinkView.swift in Sources */,
+				7A67E9F46783C597B4F9238F /* CameraSetupSection.swift in Sources */,
+				CCCFA5625CC60ABDA659B234 /* DemoTour.swift in Sources */,
+				C10C54CF9A452337748A92C0 /* DiagnosticsView.swift in Sources */,
+				16389C1C76B7A1BEB958F34B /* FloorSketch.swift in Sources */,
+				799C9DFB86E3C847C4AF9950 /* FrameSource.swift in Sources */,
+				F36E3FDE6D54934EED2382A9 /* GafferApp.swift in Sources */,
+				361BD8AC0782658DF2524871 /* GuideVoice.swift in Sources */,
+				97CCC6EC0A742845A338CB63 /* LightDetailView.swift in Sources */,
+				3AB8BA5BC19A95D3F3C983DE /* LightStore.swift in Sources */,
+				A4815F8C4CB861A00F14611D /* LightsView.swift in Sources */,
+				BE37C3FC4C36DDC8AB055883 /* LiveGuideModel.swift in Sources */,
+				2D7AD4C737B505912C00D4DE /* LiveGuideScreen.swift in Sources */,
+				A8FE8D4C8E7AA3747EFD7C38 /* LiveSource.swift in Sources */,
+				6D216297A03ADEEA4AEA5816 /* LiveView.swift in Sources */,
+				168BDE559C83101FAD0AA6B5 /* LookView.swift in Sources */,
+				94A501575E6A1A871D35095B /* PlanView.swift in Sources */,
+				38475B5463E33E13A7C042AA /* RefineView.swift in Sources */,
+				7FEE77130920893C15C57B56 /* ScoutView.swift in Sources */,
+				1A864B1BC713720A2D7C8DDC /* SettingsView.swift in Sources */,
+				52AF60D27DE33E07656856FD /* ShootModel.swift in Sources */,
+				BFFBDBF373F64015E97D1EDD /* ShootView.swift in Sources */,
+				3037BE07C96550872CC458CC /* Theme.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		3A27E0EFD74BD67FE381F242 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		7A3B14812FAC18369D66B06A /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 6D6917B9AB7B37A3F51AC1E1 /* Gaffer.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Gaffer/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.awtprod.gaffer;
+				PRODUCT_NAME = Gaffer;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		9036C466A20A6221A0D71817 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 6D6917B9AB7B37A3F51AC1E1 /* Gaffer.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Gaffer/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.awtprod.gaffer;
+				PRODUCT_NAME = Gaffer;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		B4EAB44B8047F252A7F3A42D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		5471933039949EDF233F81B7 /* Build configuration list for PBXNativeTarget "Gaffer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9036C466A20A6221A0D71817 /* Debug */,
+				7A3B14812FAC18369D66B06A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		945E6483003C10A67AFCE2F0 /* Build configuration list for PBXProject "Gaffer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B4EAB44B8047F252A7F3A42D /* Debug */,
+				3A27E0EFD74BD67FE381F242 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		517CEAE17B118F0F232FF6EF /* XCLocalSwiftPackageReference "GafferKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = GafferKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		5562CB2759AB1113F4413279 /* GafferKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = GafferKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 56F38F5E6FCFDFC2282A4523 /* Project object */;
+}

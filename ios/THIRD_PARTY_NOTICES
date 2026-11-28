@@ -1,0 +1,77 @@
+Gaffer adapts the Neewer light model table, model-id-to-name mapping and per-model
+command variants from the following MIT-licensed projects
+(ios/GafferKit/Sources/GafferKit/Neewer/NeewerModels.swift, NeewerProtocol.swift).
+
+------------------------------------------------------------------------------
+NeewerLite — https://github.com/keefo/NeewerLite
+
+MIT License
+
+Copyright (c) 2021 Xu Lian
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
+NeewerLite-Python — https://github.com/taburineagle/NeewerLite-Python
+
+MIT License
+
+Copyright (c) 2021-2022 Zach Glenwright
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
+Photographs (test fixtures for the on-phone frame measurement, and the demo picture)
+
+All three are from Wikimedia Commons, resized to a 640 px long edge and recompressed
+(no crop, no flip, no tonal change; metadata removed). The tests flip them at run time.
+
+ios/GafferKit/Tests/GafferKitTests/Fixtures/portrait_rembrandt.jpg
+ios/Gaffer/Resources/demo_portrait.jpg (same image; the demo live picture)
+  "Rembrandt Lighting" by Jacopo188
+  https://commons.wikimedia.org/wiki/File:Rembrandt_Lighting.JPG
+  Licence: CC BY-SA 3.0 — https://creativecommons.org/licenses/by-sa/3.0/
+  The adapted image is shared under the same licence.
+
+ios/GafferKit/Tests/GafferKitTests/Fixtures/portrait_soft.jpg
+  "Benoit Arcand" by JBouchez
+  https://commons.wikimedia.org/wiki/File:Benoit_Arcand.jpg
+  Licence: CC BY-SA 4.0 — https://creativecommons.org/licenses/by-sa/4.0/
+  The adapted image is shared under the same licence.
+
+ios/GafferKit/Tests/GafferKitTests/Fixtures/portrait_window.jpg
+  "Wessel Couzijn (1980)" by Koen Suyk / Anefo, Nationaal Archief 930-6665
+  https://commons.wikimedia.org/wiki/File:Wessel_Couzijn_(1980).jpg
+  Licence: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/

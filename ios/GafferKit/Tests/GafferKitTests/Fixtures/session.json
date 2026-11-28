@@ -1,0 +1,18 @@
+{
+  "id": "sess_01",
+  "createdAt": "2026-11-28T10:00:00Z",
+  "lights": [
+    {"id": "A1B2C3D4-0000-0000-0000-000000000001", "name": "Big panel", "model": "RGB660 PRO", "kind": "panel", "rgb": true, "gm": false, "cctMinK": 3200, "cctMaxK": 5600, "extra": true},
+    {"id": "A1B2C3D4-0000-0000-0000-000000000002", "name": "COB", "model": "CB60 RGB", "kind": "cob", "rgb": true, "gm": true, "cctMinK": 2700, "cctMaxK": 6500}
+  ],
+  "media": [
+    {"id": "m1", "kind": "photo", "createdAt": "2026-11-28T10:01:00Z", "frames": 1},
+    {"id": "m2", "kind": "video", "createdAt": "2026-11-28T10:02:00Z", "frames": 8, "durationS": 6.2},
+    {"id": "m3", "kind": "frame", "createdAt": "2026-11-28T10:20:00Z", "frames": 1}
+  ],
+  "refinements": [
+    {"id": "r1", "createdAt": "2026-11-28T10:21:00Z", "assessment": "Key too hot", "adjustments": [
+      {"lightId": "A1B2C3D4-0000-0000-0000-000000000001", "power": true, "mode": "cct", "brightness": 55, "cctK": 3800}
+    ], "physical": ["Raise the key 1 ft"], "done": false}
+  ]
+}

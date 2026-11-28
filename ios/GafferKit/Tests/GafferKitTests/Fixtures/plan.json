@@ -1,0 +1,37 @@
+{
+  "id": "plan_01",
+  "createdAt": "2026-11-28T10:15:30.123Z",
+  "lookTitle": "Moody interview, warm key",
+  "summary": "Warm soft key camera-left, teal background.",
+  "futureField": {"nested": [1, 2, 3]},
+  "placements": [
+    {
+      "lightId": "A1B2C3D4-0000-0000-0000-000000000001",
+      "role": "key",
+      "position": "Camera-left 45°, 5 ft, slightly above eye line",
+      "modifier": "softbox",
+      "map": {"x": -0.6, "y": -0.4, "aimDeg": 55.5},
+      "setting": {"lightId": "A1B2C3D4-0000-0000-0000-000000000001", "power": true, "mode": "cct", "brightness": 70, "cctK": 3800, "gm": -5},
+      "confidence": 0.9
+    },
+    {
+      "lightId": "A1B2C3D4-0000-0000-0000-000000000002",
+      "role": "background",
+      "position": "Floor, behind subject, washing the wall",
+      "setting": {"lightId": "A1B2C3D4-0000-0000-0000-000000000002", "power": true, "mode": "hsi", "brightness": 35.4, "hue": 185, "saturation": 80}
+    },
+    {
+      "lightId": "A1B2C3D4-0000-0000-0000-000000000003",
+      "role": "kicker",
+      "position": "Not needed",
+      "setting": {"lightId": "A1B2C3D4-0000-0000-0000-000000000003", "power": false, "mode": "cct", "brightness": 0}
+    }
+  ],
+  "steps": ["Kill overheads", "Set key", "Add background"],
+  "camera": {"iso": 800, "shutterAngle": 172.8, "whiteBalanceK": 4300, "aperture": "f/2.8"},
+  "alternatives": [
+    {"title": "Bright corporate", "description": "High key, soft front light"},
+    {"title": "Noir", "description": "Hard single source"}
+  ],
+  "warnings": ["Window daylight will fight the key"]
+}

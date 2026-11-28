@@ -1,0 +1,14 @@
+# Machine-specific settings (server address, service user, key helper): never committed
+ios/Config/Local.xcconfig
+server/deploy/local.env
+
+# Build output
+.build/
+DerivedData/
+node_modules/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+
+# Screenshots and notes that show real footage or people: never committed
+docs/private/

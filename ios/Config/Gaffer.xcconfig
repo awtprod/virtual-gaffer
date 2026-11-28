@@ -1,0 +1,6 @@
+// Build settings for the Gaffer app.
+// The address of your own Gaffer server goes in Local.xcconfig next to this file (not in the
+// repository; copy Local.xcconfig.example). Without it the app starts with no server address
+// and you type one in Settings.
+GAFFER_DEFAULT_SERVER_URL =
+#include? "Local.xcconfig"

@@ -1,0 +1,3 @@
+// Copy to Local.xcconfig and put your server's address here.
+// "//" starts a comment in an xcconfig file, so write the two slashes as /$()/ .
+GAFFER_DEFAULT_SERVER_URL = https:/$()/gaffer.example.ts.net:8451

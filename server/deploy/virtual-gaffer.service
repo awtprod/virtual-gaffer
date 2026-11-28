@@ -1,0 +1,36 @@
+[Unit]
+Description=Virtual gaffer API (lighting plans for the iPhone app, tailnet only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@SERVICE_USER@
+Group=@SERVICE_GROUP@
+# install.sh fills in every @NAME@ below (the checkout that holds server/, the service user, paths).
+WorkingDirectory=@APP_DIR@
+ExecStart=@APP_DIR@/deploy/run.sh
+Environment=GAFFER_PORT=4196
+Environment=GAFFER_DATA_DIR=@DATA_DIR@
+Environment=GAFFER_LLM_BASE_URL=@LLM_BASE_URL@
+Environment=GAFFER_KEY_HELPER=@KEY_HELPER@
+Environment=GAFFER_LLM_MODEL=claude-opus-5-5
+# The live guide (POST guide): a fast model; thinking off where the model allows it, low effort.
+Environment=GAFFER_GUIDE_MODEL=claude-sonnet-5-5
+# Comma-separated Tailscale logins allowed to use /v1/* (set by install.sh from GAFFER_OWNER_LOGINS).
+Environment=GAFFER_OWNER_LOGINS=@OWNER_LOGINS@
+Restart=on-failure
+RestartSec=5
+# ffmpeg on a 4K HEVC video plus 12 base64 images in flight; generous but bounded.
+MemoryMax=3G
+TasksMax=256
+TimeoutStopSec=20
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target
