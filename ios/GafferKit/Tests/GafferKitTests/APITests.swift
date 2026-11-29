@@ -171,6 +171,28 @@ final class GafferAPIClientTests: XCTestCase {
         XCTAssertEqual(sent["look"] as? String, "moody")
     }
 
+    func testPlanSendsSelectedMediaIds() async throws {
+        let planData = try fixture("plan")
+        StubURLProtocol.handler = { _ in .init(status: 200, body: planData) }
+        _ = try await api.plan(sessionId: "s", PlanRequest(lights: [], mediaIds: ["m1", "m3"]))
+        let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(StubURLProtocol.lastBody)) as? [String: Any])
+        XCTAssertEqual(sent["mediaIds"] as? [String], ["m1", "m3"])
+    }
+
+    func testSavePlanSettingsRequestShape() async throws {
+        let planData = try fixture("plan")
+        StubURLProtocol.handler = { _ in .init(status: 200, body: planData) }
+        let setting = LightSetting(lightId: "L1", power: true, mode: .cct, brightness: 37, cctK: 4300)
+        let plan = try await api.savePlanSettings(sessionId: "sess_01", PlanSettingsRequest(planId: "plan_01", settings: [setting]))
+        XCTAssertEqual(plan.id, "plan_01")
+        let req = try XCTUnwrap(StubURLProtocol.lastRequest)
+        XCTAssertEqual(req.httpMethod, "PUT")
+        XCTAssertEqual(req.url?.absoluteString, "https://gaffer.example.ts.net:8451/v1/sessions/sess_01/plan/settings")
+        let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(StubURLProtocol.lastBody)) as? [String: Any])
+        XCTAssertEqual(sent["planId"] as? String, "plan_01")
+        XCTAssertEqual((sent["settings"] as? [[String: Any]])?.first?["brightness"] as? Int, 37)
+    }
+
     func testContractErrorBodyBecomesTypedError() async throws {
         let err = try fixture("error_no_media")
         StubURLProtocol.handler = { _ in .init(status: 409, body: err) }

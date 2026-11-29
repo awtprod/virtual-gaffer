@@ -9,6 +9,7 @@ protocol GafferBackend: Sendable {
     func upload(sessionId: String, kind: MediaKind, contentType: UploadContentType, body: UploadBody,
                 progress: (@Sendable (Double) -> Void)?) async throws -> Media
     func plan(sessionId: String, _ body: PlanRequest) async throws -> Plan
+    func savePlanSettings(sessionId: String, _ body: PlanSettingsRequest) async throws -> Plan
     func refine(sessionId: String, _ body: RefineRequest) async throws -> Refinement
     func guide(sessionId: String, _ body: GuideRequest) async throws -> GuideTick
 }
@@ -24,6 +25,9 @@ struct LiveBackend: GafferBackend {
         try await api.uploadMedia(sessionId: sessionId, kind: kind, source: .phone, contentType: contentType, body: body, progress: progress)
     }
     func plan(sessionId: String, _ body: PlanRequest) async throws -> Plan { try await api.plan(sessionId: sessionId, body) }
+    func savePlanSettings(sessionId: String, _ body: PlanSettingsRequest) async throws -> Plan {
+        try await api.savePlanSettings(sessionId: sessionId, body)
+    }
     func refine(sessionId: String, _ body: RefineRequest) async throws -> Refinement { try await api.refine(sessionId: sessionId, body) }
     func guide(sessionId: String, _ body: GuideRequest) async throws -> GuideTick { try await api.guide(sessionId: sessionId, body) }
 }
@@ -63,6 +67,18 @@ actor DemoBackend: GafferBackend {
         lastPlan = p
         rounds = 0
         return p
+    }
+
+    func savePlanSettings(sessionId: String, _ body: PlanSettingsRequest) async throws -> Plan {
+        try await Task.sleep(for: .milliseconds(200))
+        guard var plan = lastPlan, plan.id == body.planId else {
+            throw GafferAPIError.server(status: 409, code: "plan_changed", message: "Make a plan first.")
+        }
+        for s in body.settings {
+            if let i = plan.placements.firstIndex(where: { $0.lightId == s.lightId }) { plan.placements[i].setting = s }
+        }
+        lastPlan = plan
+        return plan
     }
 
     func refine(sessionId: String, _ body: RefineRequest) async throws -> Refinement {

@@ -5,7 +5,7 @@ The iPhone app and the server are built against this file. Change it here first.
 - Base URL: `https://gaffer.example.ts.net:8451` (tailnet only, `tailscale serve` → `127.0.0.1:4196`).
 - Auth: no tokens. `tailscale serve` adds `Tailscale-User-Login`; the server answers `/v1/*` only to the owner login (configurable list) or to a loopback caller with no `X-Forwarded-For`.
 - All bodies are JSON (`application/json`) except media upload. Field names are camelCase. Unknown fields are ignored; missing optional fields are omitted, not `null`.
-- Errors: non-2xx with `{"error": {"code": "snake_case", "message": "human text"}}`. Codes: 400 `invalid_json` / `invalid_request`, 403 `forbidden`, 404 `not_found` / `unknown_session` / `unknown_media` / `unknown_light`, 405 `method_not_allowed`, 409 `no_media` / `no_plan` / `too_many_media` / `busy`, 413 `too_large`, 415 `unsupported_media` / `unsupported_media_type`, 422 `unreadable_media`, 500 `internal`, 502 `model_unavailable`, 504 `guide_timeout`.
+- Errors: non-2xx with `{"error": {"code": "snake_case", "message": "human text"}}`. Codes: 400 `invalid_json` / `invalid_request`, 403 `forbidden`, 404 `not_found` / `unknown_session` / `unknown_media` / `unknown_light`, 405 `method_not_allowed`, 409 `no_media` / `no_plan` / `plan_changed` / `too_many_media` / `busy`, 413 `too_large`, 415 `unsupported_media` / `unsupported_media_type`, 422 `unreadable_media`, 500 `internal`, 502 `model_unavailable`, 504 `guide_timeout`.
 - Plan and refine calls usually take about a minute, but the server allows itself up to 240 s (one retry included); clients wait at least 250 s. The server keeps results in the session, so a client that lost the response can `GET` the session. One model call per session at a time: a second plan, refine or guide while one is running gets 409 `busy`.
 
 ## Types
@@ -76,14 +76,16 @@ Session          { id, createdAt, name?, look?, lights: Light[], media: Media[],
 | GET | `/v1/sessions/{id}` | | `Session` |
 | POST | `/v1/sessions/{id}/media?kind=photo\|video\|frame&source=phone\|camera` | raw bytes; `Content-Type` one of `image/jpeg`, `image/png`, `image/heic`, `video/mp4`, `video/quicktime` | `Media` (201) |
 | GET | `/v1/sessions/{id}/media/{mediaId}` | | a JPEG (the photo, or the first extracted frame) |
-| POST | `/v1/sessions/{id}/plan` | `{ look?, lights: Light[], notes? }` | `Plan` |
+| POST | `/v1/sessions/{id}/plan` | `{ look?, lights: Light[], notes?, mediaIds?: string[] }` | `Plan` |
+| PUT | `/v1/sessions/{id}/plan/settings` | `{ planId, settings: LightSetting[] }` | `Plan` (the updated plan) |
 | POST | `/v1/sessions/{id}/guide` | `{ step: "position"\|"balance", lightId?, frameJpegBase64, baselineJpegBase64?, measured?: FrameMeasure, lightStates: LightSetting[], history?: {status, say}[], feedback? }` | `GuideTick` |
 | POST | `/v1/sessions/{id}/refine` | `{ frameMediaId, lightStates: LightSetting[], camera?: CameraSettings, feedback? }` | `Refinement` |
 
 Rules:
 
 - Upload limits: photo/frame 25 MB, video 400 MB, enforced while streaming (413 `too_large`). A video is reduced to at most 8 evenly spaced frames; `kind=photo` media are the scout material, `kind=frame` media are what refine looks at.
-- `POST plan` uses every `photo`/`video` in the session. With no `look` (neither in the body nor on the session) the server picks the look it recommends for the location and lists the others in `alternatives`; the app re-plans with an alternative's `title + description` as `look`. `lights` replaces the session's inventory. 409 `no_media` when the session has no scout media; a plan with an empty `lights` list is allowed (advice only).
+- `POST plan` uses the `photo`/`video` media listed in `mediaIds` (the ones still selected on the phone; a scout item removed there is simply left out), or every one in the session when `mediaIds` is absent. A listed id that is not a photo or video of this session gets 404 `unknown_media`; a repeated id 400. The selection is kept with the plan and refine uses the same one. The model sees at most 12 scout images (refine: 2); with both photos and videos, the video frames keep at least a third of that budget (at least one frame per video while it lasts) so a feature seen only in a walkthrough is not crowded out. With no `look` (neither in the body nor on the session) the server picks the look it recommends for the location and lists the others in `alternatives`; the app re-plans with an alternative's `title + description` as `look`. `lights` replaces the session's inventory. 409 `no_media` when the session has no scout media; a plan with an empty `lights` list is allowed (advice only).
+- `PUT plan/settings` stores values the user adopted (the live guide's end result) as the current plan's settings, so later guide and refine calls work toward them. `planId` must be the session's current plan (else 409 `plan_changed`; 409 `no_plan` without one); every `lightId` must be a light in the plan (404 `unknown_light`). Settings are clamped like any other; nothing changes unless all are accepted. Lights not listed keep their setting.
 - `POST refine` needs an existing plan (409 `no_plan`) and a `frame` media id from the same session (404 `unknown_media`). `lightStates` is what the lights are doing now; `feedback` is the user's words ("too flat", "warmer").
 - Every `LightSetting` the server returns is clamped to the light's own limits: `cctK` inside `cctMinK..cctMaxK`, `mode: "hsi"` only when `rgb`, `gm` only when `gm`. A setting for an unknown `lightId` is dropped.
 

@@ -368,11 +368,25 @@ public struct PlanRequest: Encodable, Sendable, Equatable {
     public var look: String?
     public var lights: [Light]
     public var notes: String?
+    /// The scout media to plan from: the ones still selected on the phone (nil = all in the session).
+    public var mediaIds: [String]?
 
-    public init(look: String? = nil, lights: [Light], notes: String? = nil) {
+    public init(look: String? = nil, lights: [Light], notes: String? = nil, mediaIds: [String]? = nil) {
         self.look = look
         self.lights = lights
         self.notes = notes
+        self.mediaIds = mediaIds
+    }
+}
+
+/// Body of `PUT plan/settings`: values the user adopted for the plan with this id.
+public struct PlanSettingsRequest: Encodable, Sendable, Equatable {
+    public var planId: String
+    public var settings: [LightSetting]
+
+    public init(planId: String, settings: [LightSetting]) {
+        self.planId = planId
+        self.settings = settings
     }
 }
 

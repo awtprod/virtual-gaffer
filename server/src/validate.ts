@@ -158,25 +158,49 @@ export function parseCreateSession(body: unknown): CreateSessionRequest {
   return req;
 }
 
-export type PlanRequest = { look?: string; lights: Light[]; notes?: string };
+export type PlanRequest = { look?: string; lights: Light[]; notes?: string; /** The scout media to plan from (default: all of them). */ mediaIds?: string[] };
 
-export function parsePlanRequest(body: unknown): PlanRequest {
+export function parsePlanRequest(body: unknown, maxMedia: number): PlanRequest {
   const o = requireObject(body, "body");
   const req: PlanRequest = { lights: parseLights(o.lights, "lights") };
   const look = optString(o, "look", LIMITS.lookLength, "body");
   const notes = optString(o, "notes", LIMITS.notesLength, "body");
   if (look !== undefined) req.look = look;
   if (notes !== undefined) req.notes = notes;
+  if (o.mediaIds !== undefined && o.mediaIds !== null) req.mediaIds = parseIdList(o.mediaIds, "mediaIds", maxMedia);
   return req;
 }
 
-function parseLightStates(v: unknown): LightSetting[] {
-  if (!Array.isArray(v)) throw badRequest("lightStates is required and must be an array");
-  if (v.length > LIMITS.maxLights) throw badRequest(`lightStates has more than ${LIMITS.maxLights} entries`);
-  const lightStates = v.map((s, i) => parseLightSetting(s, `lightStates[${i}]`));
+/** A list of distinct, non-empty ids, at most `max` long. */
+function parseIdList(v: unknown, path: string, max: number): string[] {
+  if (!Array.isArray(v)) throw badRequest(`${path} must be an array of strings`);
+  if (v.length > max) throw badRequest(`${path} has more than ${max} entries`);
+  const ids = v.map((id, i) => {
+    if (typeof id !== "string" || id.trim() === "") throw badRequest(`${path}[${i}] must be a non-empty string`);
+    if (id.length > LIMITS.idLength) throw badRequest(`${path}[${i}] is longer than ${LIMITS.idLength} characters`);
+    return id.trim();
+  });
+  if (new Set(ids).size !== ids.length) throw badRequest(`${path} lists the same id twice`);
+  return ids;
+}
+
+export type PlanSettingsRequest = { planId: string; settings: LightSetting[] };
+
+/** PUT plan/settings: the settings the user adopted for the current plan (docs/api.md). */
+export function parsePlanSettingsRequest(body: unknown): PlanSettingsRequest {
+  const o = requireObject(body, "body");
+  const planId = reqString(o, "planId", LIMITS.idLength, "body");
+  if (!Array.isArray(o.settings)) throw badRequest("settings is required and must be an array");
+  return { planId, settings: parseLightStates(o.settings, "settings") };
+}
+
+function parseLightStates(v: unknown, path = "lightStates"): LightSetting[] {
+  if (!Array.isArray(v)) throw badRequest(`${path} is required and must be an array`);
+  if (v.length > LIMITS.maxLights) throw badRequest(`${path} has more than ${LIMITS.maxLights} entries`);
+  const lightStates = v.map((s, i) => parseLightSetting(s, `${path}[${i}]`));
   const seen = new Set<string>();
   for (const s of lightStates) {
-    if (seen.has(s.lightId)) throw badRequest(`lightStates contains the light id ${JSON.stringify(s.lightId)} twice`);
+    if (seen.has(s.lightId)) throw badRequest(`${path} contains the light id ${JSON.stringify(s.lightId)} twice`);
     seen.add(s.lightId);
   }
   return lightStates;

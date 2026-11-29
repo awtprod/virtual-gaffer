@@ -31,6 +31,8 @@ final class LiveGuideModel {
     var isGuiding = false
     private(set) var startProblem: String?
     private(set) var savedNote: String?
+    private(set) var saveProblem: String?
+    private(set) var isSaving = false
     private(set) var undoNote: String?
     @ObservationIgnored let voice = GuideVoiceController()
     @ObservationIgnored private var interruptionObserver: NSObjectProtocol?
@@ -159,6 +161,7 @@ final class LiveGuideModel {
     func startGuide() {
         startProblem = nil
         savedNote = nil
+        saveProblem = nil
         undoNote = nil
         guard let plan = shoot.plan else {
             startProblem = "Make a plan first (step 3)."
@@ -221,11 +224,18 @@ final class LiveGuideModel {
         }
     }
 
-    func saveFinalSettings() {
-        guard let engine else { return }
+    func saveFinalSettings() async {
+        guard let engine, !isSaving else { return }
         let finals = engine.finalSettings
-        shoot.adoptSettings(finals)
-        savedNote = "Saved \(finals.count) light\(finals.count == 1 ? "" : "s") as the plan's settings. “Send to lights” in step 3 now sends these."
+        isSaving = true
+        saveProblem = nil
+        defer { isSaving = false }
+        do {
+            try await shoot.adoptSettings(finals)
+            savedNote = "Saved \(finals.count) light\(finals.count == 1 ? "" : "s") as the plan's settings. “Send to lights” in step 3 and the next check now use these."
+        } catch {
+            saveProblem = "Not saved: \(error.localizedDescription)"
+        }
     }
 
     func undoLastChange() async {
