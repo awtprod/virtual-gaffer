@@ -5,7 +5,7 @@ import { readFile, unlink } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import path from "node:path";
-import { sanitizeGuideTick, sanitizePlan, sanitizeRefinement } from "./clamp.ts";
+import { clampSetting, sanitizeGuideTick, sanitizePlan, sanitizeRefinement } from "./clamp.ts";
 import { ClientAbortedError, HttpError, ModelError } from "./errors.ts";
 import type { ModelClient, ImageInput, ModelRequest } from "./llm.ts";
 import { DEFAULT_MEDIA_CONFIG, Semaphore, extractVideoFrames, normaliseImage, receiveToFile } from "./media.ts";
@@ -15,8 +15,8 @@ import { applySideRule, judgeSide, measuredFacts } from "./measure.ts";
 import type { SideRuleContext } from "./measure.ts";
 import { GUIDE_SCHEMA, GUIDE_SCHEMA_MEASURED, PLAN_SCHEMA, REFINEMENT_SCHEMA } from "./schemas.ts";
 import { Store, toPublicSession } from "./store.ts";
-import type { MediaKind, MediaRecord, MediaSource, SessionRecord } from "./types.ts";
-import { parseCreateSession, parseGuideRequest, parsePlanRequest, parseRefineRequest } from "./validate.ts";
+import type { MediaKind, MediaRecord, MediaSource, Plan, SessionRecord } from "./types.ts";
+import { parseCreateSession, parseGuideRequest, parsePlanRequest, parsePlanSettingsRequest, parseRefineRequest } from "./validate.ts";
 
 export const VERSION = "0.1.0";
 
@@ -266,6 +266,10 @@ export class GafferApp {
       if (method !== "POST") throw methodNotAllowed("POST");
       return this.plan(req, res, requireSession(session));
     }
+    if (action === "plan" && parts.length === 5 && parts[4] === "settings") {
+      if (method !== "PUT") throw methodNotAllowed("PUT");
+      return this.planSettings(req, res, requireSession(session));
+    }
     if (action === "guide" && parts.length === 4) {
       if (method !== "POST") throw methodNotAllowed("POST");
       return this.guide(req, res, requireSession(session));
@@ -395,27 +399,48 @@ export class GafferApp {
     return Promise.all(files.map(async (f) => ({ label: f.label, jpeg: await readFile(path.join(dir, f.file)) })));
   }
 
-  /** All photos first (in upload order), then video frames spread evenly across videos. */
-  private pickScoutImages(session: SessionRecord, max: number): { media: MediaRecord; file: string; label: string }[] {
-    const photos = session.media.filter((m) => m.kind === "photo");
-    const videos = session.media.filter((m) => m.kind === "video");
+  /** The scout photos and videos a plan uses: `ids` (in upload order), or every one when absent. */
+  private scoutMedia(session: SessionRecord, ids: string[] | undefined): MediaRecord[] {
+    const scout = session.media.filter((m) => m.kind === "photo" || m.kind === "video");
+    if (ids === undefined) return scout;
+    const wanted = new Set(ids);
+    return scout.filter((m) => wanted.has(m.id));
+  }
+
+  /**
+   * Photos first (in upload order), then video frames spread evenly across the videos. When
+   * there are both, the videos keep at least a third of the budget (one frame each at the very
+   * least) so a window or practical seen only in a walkthrough is not crowded out by photos.
+   * Any share one kind cannot use goes to the other.
+   */
+  private pickScoutImages(scout: MediaRecord[], max: number): { media: MediaRecord; file: string; label: string }[] {
+    const photos = scout.filter((m) => m.kind === "photo" && m.files.length > 0);
+    const videos = scout.filter((m) => m.kind === "video" && m.files.length > 0);
+    const totalFrames = videos.reduce((n, v) => n + v.files.length, 0);
+    const reserve = photos.length > 0 && totalFrames > 0 ? Math.min(totalFrames, Math.max(videos.length, Math.ceil(max / 3)), max - 1) : 0;
+    const photoCount = Math.max(0, Math.min(photos.length, max - reserve));
+    const frameBudget = Math.max(0, Math.min(totalFrames, max - photoCount));
+    // Round-robin so every video gets a frame before any gets a second.
+    const perVideo = videos.map(() => 0);
+    for (let left = frameBudget; left > 0; ) {
+      for (let vi = 0; vi < videos.length && left > 0; vi++) {
+        if (perVideo[vi] < videos[vi].files.length) {
+          perVideo[vi]++;
+          left--;
+        }
+      }
+    }
     const picked: { media: MediaRecord; file: string; label: string }[] = [];
-    for (const p of photos) {
-      if (picked.length >= max) break;
+    for (const p of photos.slice(0, photoCount)) {
       picked.push({ media: p, file: p.files[0], label: `Image ${picked.length + 1}: scout photo (${p.source ?? "phone"}).` });
     }
-    const remaining = max - picked.length;
-    const totalFrames = videos.reduce((n, v) => n + v.files.length, 0);
-    if (remaining > 0 && totalFrames > 0) {
-      const perVideo = videos.map((v) => Math.max(1, Math.floor((v.files.length / totalFrames) * remaining)));
-      videos.forEach((v, vi) => {
-        const n = Math.min(perVideo[vi], v.files.length);
-        for (let k = 0; k < n && picked.length < max; k++) {
-          const idx = n === 1 ? Math.floor(v.files.length / 2) : Math.round((k * (v.files.length - 1)) / (n - 1));
-          picked.push({ media: v, file: v.files[idx], label: `Image ${picked.length + 1}: frame ${idx + 1} of ${v.files.length} from scouting video ${vi + 1}.` });
-        }
-      });
-    }
+    videos.forEach((v, vi) => {
+      const n = perVideo[vi];
+      for (let k = 0; k < n; k++) {
+        const idx = n === 1 ? Math.floor(v.files.length / 2) : Math.round((k * (v.files.length - 1)) / (n - 1));
+        picked.push({ media: v, file: v.files[idx], label: `Image ${picked.length + 1}: frame ${idx + 1} of ${v.files.length} from scouting video ${vi + 1}.` });
+      }
+    });
     return picked;
   }
 
@@ -514,13 +539,20 @@ export class GafferApp {
   }
 
   private async plan(req: IncomingMessage, res: ServerResponse, session: SessionRecord): Promise<void> {
-    const body = parsePlanRequest(await readJson(req, this.limits.jsonBytes));
-    if (!session.media.some((m) => m.kind === "photo" || m.kind === "video")) {
+    const body = parsePlanRequest(await readJson(req, this.limits.jsonBytes), this.limits.mediaPerSession);
+    const scout = this.scoutMedia(session, body.mediaIds);
+    if (body.mediaIds !== undefined && scout.length !== body.mediaIds.length) {
+      throw new HttpError(404, "unknown_media", "mediaIds lists media that is not a photo or video in this session");
+    }
+    if (scout.length === 0) {
       throw new HttpError(409, "no_media", "upload at least one photo or video of the location first");
     }
     const look = body.look ?? session.look;
     const plan = await this.withModelSlot(session.id, async () => {
-      const images = await this.loadJpegs(session, this.pickScoutImages(session, this.limits.planImages));
+      const picked = this.pickScoutImages(scout, this.limits.planImages);
+      const shown = new Set(picked.map((p) => p.media.id));
+      if (shown.size < scout.length) this.log(`plan: session ${session.id} image budget left out ${scout.length - shown.size} of ${scout.length} scout media`);
+      const images = await this.loadJpegs(session, picked);
       const result = await this.opts.model.generate({
         system: PLAN_SYSTEM,
         intro: planIntro(body.lights, look, body.notes, images.length),
@@ -540,10 +572,34 @@ export class GafferApp {
         rec.planContext = {};
         if (look !== undefined) rec.planContext.look = look;
         if (body.notes !== undefined) rec.planContext.notes = body.notes;
+        if (body.mediaIds !== undefined) rec.planContext.mediaIds = scout.map((m) => m.id);
       });
       return p;
     });
     sendJson(res, 200, plan);
+  }
+
+  /**
+   * The values the user adopted for the current plan (the live guide's end result). They become
+   * the plan's settings, so later guide and refine calls work toward them. Clamped like any
+   * other setting; all or nothing.
+   */
+  private async planSettings(req: IncomingMessage, res: ServerResponse, session: SessionRecord): Promise<void> {
+    const body = parsePlanSettingsRequest(await readJson(req, this.limits.jsonBytes));
+    const { result } = await this.store.update(session.id, (rec): Plan => {
+      const plan = rec.plan;
+      if (plan === undefined) throw new HttpError(409, "no_plan", "make a plan before saving its settings");
+      if (plan.id !== body.planId) throw new HttpError(409, "plan_changed", "the session has a newer plan; GET the session and adopt settings for that one");
+      const updates = body.settings.map((s) => {
+        const placement = plan.placements.find((p) => p.lightId === s.lightId);
+        const light = rec.lights.find((l) => l.id === s.lightId);
+        if (placement === undefined || light === undefined) throw new HttpError(404, "unknown_light", `${s.lightId} is not a light in the plan`);
+        return { placement, setting: clampSetting(s, light) };
+      });
+      for (const u of updates) u.placement.setting = u.setting;
+      return plan;
+    });
+    sendJson(res, 200, result);
   }
 
   private async refine(req: IncomingMessage, res: ServerResponse, session: SessionRecord): Promise<void> {
@@ -554,7 +610,7 @@ export class GafferApp {
     if (frame === undefined || frame.files.length === 0) throw new HttpError(404, "unknown_media", "frameMediaId is not a frame in this session");
 
     const refinement = await this.withModelSlot(session.id, async () => {
-      const scout = this.pickScoutImages(session, this.limits.refineScoutImages).map((s, i) => ({ ...s, label: `Image ${i + 2}: original scout image, for reference.` }));
+      const scout = this.pickScoutImages(this.scoutMedia(session, session.planContext?.mediaIds), this.limits.refineScoutImages).map((s, i) => ({ ...s, label: `Image ${i + 2}: original scout image, for reference.` }));
       const images = await this.loadJpegs(session, [{ media: frame, file: frame.files[0], label: "Image 1: the frame to judge." }, ...scout]);
       const result = await this.opts.model.generate({
         system: REFINE_SYSTEM,

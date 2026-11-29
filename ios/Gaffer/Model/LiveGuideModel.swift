@@ -31,6 +31,12 @@ final class LiveGuideModel {
     var isGuiding = false
     private(set) var startProblem: String?
     private(set) var savedNote: String?
+    private(set) var saveProblem: String?
+    /// Guide runs with a settings save in flight. Saves finish after the user can leave or start
+    /// another guide, so each save only reports to the run it came from.
+    private var savingRuns: Set<ObjectIdentifier> = []
+    /// The current run's save is in flight.
+    var isSaving: Bool { engine.map { savingRuns.contains(ObjectIdentifier($0)) } ?? false }
     private(set) var undoNote: String?
     @ObservationIgnored let voice = GuideVoiceController()
     @ObservationIgnored private var interruptionObserver: NSObjectProtocol?
@@ -159,6 +165,7 @@ final class LiveGuideModel {
     func startGuide() {
         startProblem = nil
         savedNote = nil
+        saveProblem = nil
         undoNote = nil
         guard let plan = shoot.plan else {
             startProblem = "Make a plan first (step 3)."
@@ -221,11 +228,22 @@ final class LiveGuideModel {
         }
     }
 
-    func saveFinalSettings() {
-        guard let engine else { return }
-        let finals = engine.finalSettings
-        shoot.adoptSettings(finals)
-        savedNote = "Saved \(finals.count) light\(finals.count == 1 ? "" : "s") as the plan's settings. “Send to lights” in step 3 now sends these."
+    func saveFinalSettings() async {
+        guard let run = engine else { return }
+        let id = ObjectIdentifier(run)  // `run` stays alive until the defer, so the id cannot be reused meanwhile
+        guard !savingRuns.contains(id) else { return }
+        let finals = run.finalSettings
+        savingRuns.insert(id)
+        saveProblem = nil
+        defer { savingRuns.remove(id) }
+        do {
+            try await shoot.adoptSettings(finals)
+            guard engine === run else { return }  // a newer guide is up; this note belongs to the old one
+            savedNote = "Saved \(finals.count) light\(finals.count == 1 ? "" : "s") as the plan's settings. “Send to lights” in step 3 and the next check now use these."
+        } catch {
+            guard engine === run else { return }
+            saveProblem = "Not saved: \(error.localizedDescription)"
+        }
     }
 
     func undoLastChange() async {

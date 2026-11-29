@@ -338,14 +338,15 @@ private struct FinishedPanel: View {
                     }
                     ForEach(st.lightIssues, id: \.self) { NoticeView(kind: .warning, text: $0) }
                     if let n = live.savedNote { NoticeView(kind: .success, text: n) }
+                    if let n = live.saveProblem { NoticeView(kind: .failure, text: n) }
                     if let n = live.undoNote { NoticeView(kind: .failure, text: n) }
                 }
                 .padding(.horizontal, 16)
             }
             ActionBar {
-                Button("Save these as the plan's settings") { live.saveFinalSettings() }
+                Button(live.isSaving ? "Saving…" : "Save these as the plan's settings") { Task { await live.saveFinalSettings() } }
                     .buttonStyle(SpikeButtonStyle())
-                    .disabled(engine.finalSettings.isEmpty || live.savedNote != nil)
+                    .disabled(engine.finalSettings.isEmpty || live.savedNote != nil || live.isSaving)
                 HStack(spacing: 10) {
                     Button("Undo last change") { Task { await live.undoLastChange() } }
                         .buttonStyle(OutlineButtonStyle())

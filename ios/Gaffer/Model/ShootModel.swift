@@ -88,6 +88,8 @@ final class ShootModel {
     private(set) var refinePhase: Phase = .idle
 
     @ObservationIgnored private var backendCache: (key: String, backend: GafferBackend)?
+    /// The one create-session call in flight, shared by every upload that needs a session.
+    @ObservationIgnored private let sessionCreation = SingleFlight<String>()
     @ObservationIgnored private var uploadTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored var planTask: Task<Void, Never>?
     @ObservationIgnored var refineTask: Task<Void, Never>?
@@ -104,6 +106,7 @@ final class ShootModel {
         if backendCache != nil {
             // Server or mode changed: the old session belongs to the old server.
             sessionId = nil
+            sessionCreation.reset()
             for i in scout.indices { scout[i].upload = .waiting }
         }
         backendCache = (key, b)
@@ -117,6 +120,7 @@ final class ShootModel {
         planTask?.cancel()
         refineTask?.cancel()
         sessionId = nil
+        sessionCreation.reset()
         scout.removeAll()
         look = ""
         notes = ""
@@ -129,12 +133,16 @@ final class ShootModel {
         step = .scout
     }
 
+    /// The shoot's session, created once: parallel first uploads all wait for the same create call,
+    /// so one shoot never splits across server sessions.
     private func ensureSession(_ b: GafferBackend) async throws -> String {
         if let sessionId { return sessionId }
-        let s = try await b.createSession(CreateSessionRequest(name: "Shoot \(Date().formatted(date: .abbreviated, time: .shortened))",
-                                                               lights: lights.activeLights.map(\.contractLight)))
-        sessionId = s.id
-        return s.id
+        let body = CreateSessionRequest(name: "Shoot \(Date().formatted(date: .abbreviated, time: .shortened))",
+                                        lights: lights.activeLights.map(\.contractLight))
+        let (id, isCurrent) = try await sessionCreation.run { try await b.createSession(body).id }
+        // Only the current creation sets the id (not one from before a new shoot or a server switch).
+        if isCurrent { sessionId = id }
+        return id
     }
 
     // MARK: Scout
@@ -213,9 +221,15 @@ final class ShootModel {
                     return
                 }
                 let sid = try await self.ensureSession(b)
+                // Only what is still on the scout list: a removed item stays out of the plan.
+                let mediaIds = self.scout.compactMap { item -> String? in
+                    if case let .uploaded(m) = item.upload { return m.id }
+                    return nil
+                }
                 let p = try await b.plan(sessionId: sid, PlanRequest(look: lookText?.isEmpty == false ? lookText : nil,
                                                                     lights: self.lights.activeLights.map(\.contractLight),
-                                                                    notes: self.notes.isEmpty ? nil : self.notes))
+                                                                    notes: self.notes.isEmpty ? nil : self.notes,
+                                                                    mediaIds: mediaIds))
                 self.plan = p
                 self.sendResults = [:]
                 self.rounds = []
@@ -332,16 +346,31 @@ final class ShootModel {
         return { request in try await b.guide(sessionId: sid, request) }
     }
 
-    /// Where the live guide left the lights, kept as this plan's settings (local only).
+    /// Where the live guide left the lights, kept as this plan's settings on the server too, so the
+    /// next guide or refine works toward them.
     private(set) var adoptedAt: Date?
+    /// The last settings save asked for; each new save waits for it.
+    @ObservationIgnored private var adoptQueue: Task<Void, Error>?
 
-    func adoptSettings(_ settings: [LightSetting]) {
-        guard var p = plan else { return }
-        for s in settings {
-            if let i = p.placements.firstIndex(where: { $0.lightId == s.lightId }) { p.placements[i].setting = s }
+    func adoptSettings(_ settings: [LightSetting]) async throws {
+        guard let p = plan else { throw GafferAPIError.server(status: 409, code: "no_plan", message: "No plan yet.") }
+        guard let sid = sessionId else { throw LiveGuideError.noSession }
+        let b = try backend()
+        let planned = Set(p.placements.map(\.lightId))
+        let body = PlanSettingsRequest(planId: p.id, settings: settings.filter { planned.contains($0.lightId) })
+        // One save at a time, in the order they were asked for: a slow save from an earlier guide run
+        // must not land after a later one, on the server or here.
+        let previous = adoptQueue
+        let save = Task { @MainActor [weak self] in
+            _ = await previous?.result
+            let saved = try await b.savePlanSettings(sessionId: sid, body)
+            // A new plan made while this was saving replaces both copies; keep that one.
+            guard let self, self.plan?.id == saved.id else { return }
+            self.plan = saved
+            self.adoptedAt = Date()
         }
-        plan = p
-        adoptedAt = Date()
+        adoptQueue = save
+        try await save.value
     }
 }
 

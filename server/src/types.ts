@@ -122,5 +122,5 @@ export type MediaRecord = Media & {
 export type SessionRecord = Omit<Session, "media"> & {
   media: MediaRecord[];
   /** The look and notes the current plan was made for (needed by refine). */
-  planContext?: { look?: string; notes?: string };
+  planContext?: { look?: string; notes?: string; /** The scout media the plan was made from (absent = all). */ mediaIds?: string[] };
 };

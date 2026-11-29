@@ -131,6 +131,11 @@ public final class GafferAPI: Sendable {
         try await send(request("POST", ["v1", "sessions", sessionId, "plan"], body: body, timeout: Self.modelCallTimeout))
     }
 
+    /// Store adopted values as the plan's settings; returns the updated plan.
+    public func savePlanSettings(sessionId: String, _ body: PlanSettingsRequest) async throws -> Plan {
+        try await send(request("PUT", ["v1", "sessions", sessionId, "plan", "settings"], body: body, timeout: Self.shortTimeout))
+    }
+
     public func refine(sessionId: String, _ body: RefineRequest) async throws -> Refinement {
         try await send(request("POST", ["v1", "sessions", sessionId, "refine"], body: body, timeout: Self.modelCallTimeout))
     }
