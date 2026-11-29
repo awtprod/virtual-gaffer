@@ -349,17 +349,28 @@ final class ShootModel {
     /// Where the live guide left the lights, kept as this plan's settings on the server too, so the
     /// next guide or refine works toward them.
     private(set) var adoptedAt: Date?
+    /// The last settings save asked for; each new save waits for it.
+    @ObservationIgnored private var adoptQueue: Task<Void, Error>?
 
     func adoptSettings(_ settings: [LightSetting]) async throws {
         guard let p = plan else { throw GafferAPIError.server(status: 409, code: "no_plan", message: "No plan yet.") }
         guard let sid = sessionId else { throw LiveGuideError.noSession }
         let b = try backend()
         let planned = Set(p.placements.map(\.lightId))
-        let saved = try await b.savePlanSettings(sessionId: sid, PlanSettingsRequest(planId: p.id, settings: settings.filter { planned.contains($0.lightId) }))
-        // A new plan made while this was saving replaces both copies; keep that one.
-        guard plan?.id == saved.id else { return }
-        plan = saved
-        adoptedAt = Date()
+        let body = PlanSettingsRequest(planId: p.id, settings: settings.filter { planned.contains($0.lightId) })
+        // One save at a time, in the order they were asked for: a slow save from an earlier guide run
+        // must not land after a later one, on the server or here.
+        let previous = adoptQueue
+        let save = Task { @MainActor [weak self] in
+            _ = await previous?.result
+            let saved = try await b.savePlanSettings(sessionId: sid, body)
+            // A new plan made while this was saving replaces both copies; keep that one.
+            guard let self, self.plan?.id == saved.id else { return }
+            self.plan = saved
+            self.adoptedAt = Date()
+        }
+        adoptQueue = save
+        try await save.value
     }
 }
 
