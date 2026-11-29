@@ -86,6 +86,21 @@ final class APIModelTests: XCTestCase {
         let st = try XCTUnwrap((r["lightStates"] as? [[String: Any]])?.first)
         XCTAssertEqual(Set(st.keys), ["lightId", "power", "mode", "brightness", "cctK"])
         XCTAssertEqual(st["mode"] as? String, "cct")
+
+        // Provenance: both times as ISO 8601; a read time without settings is dropped.
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        let timed = try JSONEncoder().encode(RefineRequest(frameMediaId: "m4", lightStates: [], camera: CameraSettings(iso: 800),
+                                                           frameCapturedAt: at, cameraReadAt: at.addingTimeInterval(42)))
+        let t = try XCTUnwrap(JSONSerialization.jsonObject(with: timed) as? [String: Any])
+        XCTAssertEqual(t["frameCapturedAt"] as? String, "2027-01-15T08:00:00Z")
+        XCTAssertEqual(t["cameraReadAt"] as? String, "2027-01-15T08:00:42Z")
+        let noCamera = try JSONEncoder().encode(RefineRequest(frameMediaId: "m4", lightStates: [], cameraReadAt: at))
+        XCTAssertNil((try JSONSerialization.jsonObject(with: noCamera) as? [String: Any])?["cameraReadAt"])
+
+        var guide = GuideRequest(step: .balance, frame: Data([1]), lightStates: [])
+        XCTAssertNil((try JSONSerialization.jsonObject(with: JSONEncoder().encode(guide)) as? [String: Any])?["source"])
+        guide.source = .phone
+        XCTAssertEqual((try JSONSerialization.jsonObject(with: JSONEncoder().encode(guide)) as? [String: Any])?["source"] as? String, "phone")
     }
 
     func testAlternativeLookText() {
@@ -236,6 +251,11 @@ final class GafferAPIClientTests: XCTestCase {
         if let body = StubURLProtocol.lastBody, !body.isEmpty {
             XCTAssertEqual(body, bytes)
         }
+
+        // A library photo: source unknown, so the parameter is left out.
+        _ = try await api.uploadMedia(sessionId: "sess_01", kind: .frame, source: nil, contentType: .jpeg, body: .data(bytes))
+        let unknown = try XCTUnwrap(URLComponents(url: XCTUnwrap(StubURLProtocol.lastRequest?.url), resolvingAgainstBaseURL: false))
+        XCTAssertEqual(unknown.queryItems, [URLQueryItem(name: "kind", value: "frame")])
     }
 
     func testUploadTooLarge() async throws {

@@ -96,10 +96,10 @@ struct ScoutView: View {
                     guard let movie = try await item.loadTransferable(type: PickedMovie.self) else {
                         throw ScoutError.unreadable
                     }
-                    shoot.addScout(try await ScoutMedia.video(at: movie.url))
+                    shoot.addScout(try await ScoutMedia.video(at: movie.url, source: nil))
                 } else {
                     guard let data = try await item.loadTransferable(type: Data.self) else { throw ScoutError.unreadable }
-                    shoot.addScout(try ScoutMedia.photo(data: data))
+                    shoot.addScout(try ScoutMedia.photo(data: data, source: nil))
                 }
             } catch {
                 loadError = "Couldn't read one item: \(error.localizedDescription) Try picking it again."
@@ -113,9 +113,9 @@ struct ScoutView: View {
             case .cancelled: return
             case let .photo(image):
                 guard let data = image.jpegData(compressionQuality: 0.85) else { throw ScoutError.unreadable }
-                shoot.addScout(try ScoutMedia.photo(data: data))
+                shoot.addScout(try ScoutMedia.photo(data: data, source: .phone))
             case let .video(url):
-                shoot.addScout(try await ScoutMedia.video(at: url))
+                shoot.addScout(try await ScoutMedia.video(at: url, source: .phone))
             case let .failed(why):
                 loadError = why
             }
@@ -132,21 +132,22 @@ enum ScoutError: Error, LocalizedError {
 
 enum ScoutMedia {
     /// Re-encodes any image (HEIC, PNG…) as JPEG, max 2400 px on the long edge.
-    static func photo(data: Data) throws -> ScoutItem {
+    /// `source`: `.phone` for an in-app capture, nil for a library pick (which camera took it is not known).
+    static func photo(data: Data, source: MediaSource?) throws -> ScoutItem {
         guard let image = UIImage(data: data) else { throw ScoutError.unreadable }
         let scaled = image.scaledToFit(maxEdge: 2400)
         guard let jpeg = scaled.jpegData(compressionQuality: 0.85) else { throw ScoutError.unreadable }
-        return ScoutItem(thumbnail: scaled.scaledToFit(maxEdge: 300), kind: .photo, contentType: .jpeg, body: .data(jpeg))
+        return ScoutItem(thumbnail: scaled.scaledToFit(maxEdge: 300), kind: .photo, contentType: .jpeg, body: .data(jpeg), source: source)
     }
 
-    static func video(at url: URL) async throws -> ScoutItem {
+    static func video(at url: URL, source: MediaSource?) async throws -> ScoutItem {
         let asset = AVURLAsset(url: url)
         let gen = AVAssetImageGenerator(asset: asset)
         gen.appliesPreferredTrackTransform = true
         gen.maximumSize = CGSize(width: 300, height: 300)
         let thumb = try await gen.image(at: .zero).image
         let type: UploadContentType = url.pathExtension.lowercased() == "mp4" ? .mp4 : .quickTime
-        return ScoutItem(thumbnail: UIImage(cgImage: thumb), kind: .video, contentType: type, body: .file(url))
+        return ScoutItem(thumbnail: UIImage(cgImage: thumb), kind: .video, contentType: type, body: .file(url), source: source)
     }
 }
 

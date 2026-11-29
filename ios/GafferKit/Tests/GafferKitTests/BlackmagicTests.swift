@@ -9,7 +9,6 @@ final class BlackmagicTests: XCTestCase {
         XCTAssertEqual(BlackmagicParse.whiteBalance(d(#"{"whiteBalance": 5600}"#)), 5600)
         XCTAssertEqual(BlackmagicParse.tint(d(#"{"whiteBalanceTint": -10}"#)), -10)
         XCTAssertEqual(BlackmagicParse.shutterAngle(d(#"{"continuousShutterAutoExposure":false,"shutterAngle":18000}"#), frameRate: nil), 180)
-        XCTAssertEqual(BlackmagicParse.shutterAngle(d(#"{"shutterAngle":172.8}"#), frameRate: nil), 172.8, "plain degrees tolerated")
         XCTAssertEqual(BlackmagicParse.shutterAngle(d(#"{"shutterSpeed":50}"#), frameRate: 25), 180)
         XCTAssertNil(BlackmagicParse.shutterAngle(d(#"{"shutterSpeed":50}"#), frameRate: nil))
         // The one real /lens/iris capture we have (BM-API-Tutorial).
@@ -18,6 +17,21 @@ final class BlackmagicTests: XCTestCase {
         XCTAssertEqual(BlackmagicParse.nd(d(#"{"stop":2.0}"#)), "ND 2 stops")
         XCTAssertEqual(BlackmagicParse.nd(d(#"{"stop":0}"#)), "Clear")
         XCTAssertEqual(BlackmagicParse.frameRate(fromSystem: d(#"{"codecFormat":{"codec":"BRaw:8_1","container":"braw"},"videoFormat":{"name":"6K 24","frameRate":"23.98","width":6144,"height":3456,"interlaced":false}}"#)), 23.98)
+    }
+
+    /// `shutterAngle` is always hundredths of a degree (camera OpenAPI: integer, 100…36000), small values included.
+    func testShutterAngleIsHundredthsOfADegree() {
+        func angle(_ raw: String) -> Double? { BlackmagicParse.shutterAngle(d(#"{"shutterAngle":\#(raw)}"#), frameRate: nil) }
+        XCTAssertEqual(angle("100"), 1)
+        XCTAssertEqual(angle("200"), 2, "200 is 2°, not 200°")
+        XCTAssertEqual(angle("360"), 3.6)
+        XCTAssertEqual(angle("361"), 3.61)
+        XCTAssertEqual(angle("17280"), 172.8)
+        XCTAssertEqual(angle("18000"), 180)
+        XCTAssertEqual(angle("36000"), 360)
+        XCTAssertNil(angle("99"), "below the documented range")
+        XCTAssertNil(angle("36001"), "above the documented range")
+        XCTAssertNil(angle("0"))
     }
 
     func testTolerantOfJunk() {

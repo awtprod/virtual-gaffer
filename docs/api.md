@@ -77,14 +77,15 @@ Session          { id, createdAt, name?, look?, lights: Light[], media: Media[],
 | POST | `/v1/sessions/{id}/media?kind=photo\|video\|frame&source=phone\|camera` | raw bytes; `Content-Type` one of `image/jpeg`, `image/png`, `image/heic`, `video/mp4`, `video/quicktime` | `Media` (201) |
 | GET | `/v1/sessions/{id}/media/{mediaId}` | | a JPEG (the photo, or the first extracted frame) |
 | POST | `/v1/sessions/{id}/plan` | `{ look?, lights: Light[], notes? }` | `Plan` |
-| POST | `/v1/sessions/{id}/guide` | `{ step: "position"\|"balance", lightId?, frameJpegBase64, baselineJpegBase64?, measured?: FrameMeasure, lightStates: LightSetting[], history?: {status, say}[], feedback? }` | `GuideTick` |
-| POST | `/v1/sessions/{id}/refine` | `{ frameMediaId, lightStates: LightSetting[], camera?: CameraSettings, feedback? }` | `Refinement` |
+| POST | `/v1/sessions/{id}/guide` | `{ step: "position"\|"balance", lightId?, frameJpegBase64, baselineJpegBase64?, measured?: FrameMeasure, lightStates: LightSetting[], history?: {status, say}[], feedback?, source?: "phone"\|"camera" }` | `GuideTick` |
+| POST | `/v1/sessions/{id}/refine` | `{ frameMediaId, lightStates: LightSetting[], camera?: CameraSettings, feedback?, frameCapturedAt?: ISO 8601, cameraReadAt?: ISO 8601 }` | `Refinement` |
 
 Rules:
 
 - Upload limits: photo/frame 25 MB, video 400 MB, enforced while streaming (413 `too_large`). A video is reduced to at most 8 evenly spaced frames; `kind=photo` media are the scout material, `kind=frame` media are what refine looks at.
 - `POST plan` uses every `photo`/`video` in the session. With no `look` (neither in the body nor on the session) the server picks the look it recommends for the location and lists the others in `alternatives`; the app re-plans with an alternative's `title + description` as `look`. `lights` replaces the session's inventory. 409 `no_media` when the session has no scout media; a plan with an empty `lights` list is allowed (advice only).
-- `POST refine` needs an existing plan (409 `no_plan`) and a `frame` media id from the same session (404 `unknown_media`). `lightStates` is what the lights are doing now; `feedback` is the user's words ("too flat", "warmer").
+- Upload `source` is the camera that took the picture. Leave it out when that is not known (a photo or video picked from the library); the server then tells the model the origin is unknown rather than guessing, in the plan's scout-image labels and in refine.
+- `POST refine` needs an existing plan (409 `no_plan`) and a `frame` media id from the same session (404 `unknown_media`). `lightStates` is what the lights are doing now; `feedback` is the user's words ("too flat", "warmer"). `camera` is read from the Blackmagic separately from the frame, at `cameraReadAt`; `frameCapturedAt` is when the frame was taken (left out when unknown). The server labels the settings as separately read, with both times, so the model does not take them as the frame's exposure.
 - Every `LightSetting` the server returns is clamped to the light's own limits: `cctK` inside `cctMinK..cctMaxK`, `mode: "hsi"` only when `rgb`, `gm` only when `gm`. A setting for an unknown `lightId` is dropped.
 
 ## Live guide
@@ -94,6 +95,7 @@ Rules:
 - Needs an existing plan (409 `no_plan`). `frameJpegBase64` is a JPEG, long edge 768 px or less, at most 300 KB decoded (413 `too_large`); the same limits apply to `baselineJpegBase64`.
 - `step: "position"` with `lightId` (required, must be a light in the plan, else 404 `unknown_light`): the app has turned every other light off and this one on at the plan's setting. The frame shows that light's contribution alone; `baselineJpegBase64`, when sent, is the same shot with it off. The server judges the frame against that placement's `position` and `lookFor` and answers which way to move the light. `good` means leave it there. `adjustments` may change only this light's values (for example dim it if it clips) and is usually empty; the server forces `power: true` on them, so the light being placed is never switched off.
 - `step: "balance"`: every placed light is on. The server compares the frame to the look and returns value changes in `adjustments` for any lights; the app applies them without asking. `good` with no adjustments means the setup matches the look. `move` is allowed here when a value change cannot fix it.
+- `source` is the camera the live picture comes from: `camera` for the Blackmagic stream, `phone` for the iPhone's own camera; left out (demo picture, older apps) it is stated as unknown.
 - `history` is the last ticks of this step, oldest first, at most 6, so the server does not repeat itself or reverse an instruction it just gave. `feedback` is something the user said or typed ("I can't go any higher").
 - `cant_tell` when the frame is unusable (subject missing, motion blur, someone walking through); `say` then says what is needed.
 - The model's reply is clamped like every other `LightSetting`. One call per session at a time: a second concurrent `guide` gets 409 `busy`.

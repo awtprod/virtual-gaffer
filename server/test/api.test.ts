@@ -353,10 +353,76 @@ describe("plan and refine", () => {
     const rcall = model.calls.at(-1)!;
     assert.match(rcall.images[0].label, /frame to judge/);
     assert.match(rcall.intro, /too bright/);
-    assert.match(rcall.intro, /cinema camera|camera\)/);
+    assert.match(rcall.intro, /frame to judge \(taken with the cinema camera\)/);
+    assert.match(rcall.intro, /Blackmagic camera settings, read from the camera, separately from the frame/);
     const after = await json(await fetch(`${s.base}/v1/sessions/${session.id}`, { headers: ownerHeaders() }));
     assert.equal(after.refinements.length, 1);
     assert.deepEqual(after.refinements[0], refinement);
+  });
+
+  test("refine says where the frame came from, when it was taken, and that camera settings were read separately", async () => {
+    const session = await createSession(s, { lights: [] });
+    await upload(s, session.id, fixtures.jpg, "photo", "image/jpeg");
+    assert.equal((await postJson(`/v1/sessions/${session.id}/plan`, { lights: LIGHTS })).status, 200);
+    const refineWith = async (frameId: string, extra: Record<string, unknown>) => {
+      const res = await postJson(`/v1/sessions/${session.id}/refine`, { frameMediaId: frameId, lightStates: [], ...extra });
+      assert.equal(res.status, 200);
+      return model.calls.at(-1)!.intro;
+    };
+
+    // A photo picked from the library: uploaded without a source, so nobody claims it was the phone.
+    const picked = await json(await fetch(`${s.base}/v1/sessions/${session.id}/media?kind=frame`, {
+      method: "POST",
+      headers: ownerHeaders({ "content-type": "image/jpeg" }),
+      body: await readFile(fixtures.jpg),
+    }));
+    const lib = await refineWith(picked.id, { camera: { iso: 1600 }, cameraReadAt: "2026-11-29T12:00:05Z" });
+    assert.match(lib, /imported from the photo library: which camera took it, and when, is not known/);
+    assert.doesNotMatch(lib, /iPhone camera/);
+    assert.match(lib, /read from the camera at 2026-11-29T12:00:05\.000Z, separately from the frame/);
+    assert.match(lib, /"iso":1600/);
+
+    // A phone capture with both times: the gap is stated.
+    const phone = await json(await upload(s, session.id, fixtures.jpg, "frame", "image/jpeg", "phone"));
+    const cap = await refineWith(phone.id, { camera: { iso: 800 }, frameCapturedAt: "2026-11-29T12:00:00Z", cameraReadAt: "2026-11-29T12:00:42Z" });
+    assert.match(cap, /taken with the iPhone camera in the app, with auto exposure and auto white balance, captured at 2026-11-29T12:00:00\.000Z/);
+    assert.match(cap, /\(42 s after the frame was captured\)/);
+
+    // No camera settings: no camera line at all.
+    assert.doesNotMatch(await refineWith(phone.id, {}), /Blackmagic camera settings/);
+
+    for (const bad of [{ frameCapturedAt: "yesterday" }, { cameraReadAt: 5 }]) {
+      const res = await postJson(`/v1/sessions/${session.id}/refine`, { frameMediaId: phone.id, lightStates: [], ...bad });
+      assert.equal(res.status, 400, JSON.stringify(bad));
+    }
+  });
+
+  test("plan labels say which camera took each scout photo or video, and an omitted source stays unknown", async () => {
+    const session = await createSession(s, { lights: [] });
+    const raw = async (file: string, kind: string, type: string) =>
+      fetch(`${s.base}/v1/sessions/${session.id}/media?kind=${kind}`, { method: "POST", headers: ownerHeaders({ "content-type": type }), body: await readFile(file) });
+    assert.equal((await upload(s, session.id, fixtures.jpg, "photo", "image/jpeg", "phone")).status, 201);
+    assert.equal((await raw(fixtures.jpg, "photo", "image/jpeg")).status, 201, "library photo: no source");
+    assert.equal((await upload(s, session.id, fixtures.jpg, "photo", "image/jpeg", "camera")).status, 201);
+    assert.equal((await raw(fixtures.mp4, "video", "video/mp4")).status, 201, "library video: no source");
+
+    assert.equal((await postJson(`/v1/sessions/${session.id}/plan`, { lights: LIGHTS })).status, 200);
+    const labels = model.calls.at(-1)!.images.map((i: { label: string }) => i.label);
+    assert.match(labels[0], /^Image 1: scout photo, taken with the iPhone camera in the app\.$/);
+    assert.match(labels[1], /^Image 2: scout photo, source not stated by the app \(for example picked from the photo library\): which camera took it is not known\.$/);
+    assert.match(labels[2], /^Image 3: scout photo, taken with the cinema camera\.$/);
+    const videoLabels = labels.slice(3);
+    assert.ok(videoLabels.length > 0);
+    for (const l of videoLabels) assert.match(l, /from scouting video 1, source not stated by the app \(for example picked from the photo library\): which camera recorded it is not known\.$/);
+    for (const l of [labels[1], ...videoLabels]) assert.doesNotMatch(l, /phone|iPhone/, "an unknown source is never called the phone");
+    assert.match(model.calls.at(-1)!.intro, /which camera took it when the app knows; when it does not, do not assume one/);
+  });
+
+  test("a scout video recorded in the app is labelled as the phone's", async () => {
+    const session = await createSession(s, { lights: [] });
+    assert.equal((await upload(s, session.id, fixtures.mp4, "video", "video/mp4", "phone")).status, 201);
+    assert.equal((await postJson(`/v1/sessions/${session.id}/plan`, { lights: LIGHTS })).status, 200);
+    for (const i of model.calls.at(-1)!.images) assert.match(i.label, /from scouting video 1, recorded with the iPhone camera in the app\.$/);
   });
 
   test("plan with an empty lights list is allowed (advice only)", async () => {

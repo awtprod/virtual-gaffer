@@ -64,13 +64,15 @@ public enum BlackmagicParse {
         number(object(data)?["iso"]).map { Int($0.rounded()) }
     }
 
-    /// `{"shutterAngle": 18000}` (degrees × 100) or `{"shutterSpeed": 50}` (1/50 s). Returns degrees.
+    /// `{"shutterAngle": 18000}` (hundredths of a degree) or `{"shutterSpeed": 50}` (1/50 s). Returns degrees.
     /// A shutter speed is converted to an angle when the frame rate is known: angle = 360 × fps / speed.
     public static func shutterAngle(_ data: Data, frameRate: Double?) -> Double? {
         guard let o = object(data) else { return nil }
         if let a = number(o["shutterAngle"]) {
-            // Spec range 100…36000 is ×100. Tolerate a camera that sends plain degrees.
-            return a > 360 ? a / 100 : a
+            // The camera's OpenAPI schema: an integer in hundredths of a degree, 100…36000 (1°…360°).
+            // Always that unit (200 is 2°, not 200°); a value outside the range is unreadable, not rescaled.
+            guard (100...36000).contains(a) else { return nil }
+            return a / 100
         }
         if let speed = number(o["shutterSpeed"]), speed > 0, let fps = frameRate, fps > 0 {
             return (360 * fps / speed * 10).rounded() / 10

@@ -147,6 +147,7 @@ describe("guide: validation and limits", () => {
     ["history over 6", { history: Array.from({ length: 7 }, () => ({ status: "move", say: "x" })) }, 400, "invalid_request"],
     ["history with a bad status", { history: [{ status: "ok", say: "x" }] }, 400, "invalid_request"],
     ["light not in the plan", { lightId: "not-a-light" }, 404, "unknown_light"],
+    ["unknown picture source", { source: "drone" }, 400, "invalid_request"],
   ];
   for (const [name, over, status, code] of bad) {
     test(`${name} → ${status} ${code}`, async () => {
@@ -231,6 +232,20 @@ describe("guide: the call", () => {
     const call = model.guideCalls().at(-1)!;
     assert.equal(call.images.length, 1);
     assert.match(call.intro, /Step: balance/);
+    assert.match(call.intro, /Picture source: not stated by the app/);
+  });
+
+  test("the picture source the app states reaches the model; the system prompt does not assume the Blackmagic", async () => {
+    model.onGuide = () => ({ status: "good", say: "That's it.", detail: null, adjustments: [] });
+    const intros: Record<string, string> = {};
+    for (const source of ["phone", "camera"]) {
+      assert.equal((await postJson(s, `/v1/sessions/${id}/guide`, { step: "balance", source, frameJpegBase64: img.frame.toString("base64"), lightStates: [] })).status, 200);
+      intros[source] = model.guideCalls().at(-1)!.intro;
+    }
+    assert.match(intros.phone, /Picture source: the iPhone's own camera/);
+    assert.doesNotMatch(intros.phone, /Blackmagic/);
+    assert.match(intros.camera, /Picture source: the Blackmagic Cinema Camera 6K's live stream/);
+    assert.doesNotMatch(GUIDE_SYSTEM, /The camera is a Blackmagic/);
   });
 
   test("model error → 502 model_unavailable, and the slot is free again", async () => {
