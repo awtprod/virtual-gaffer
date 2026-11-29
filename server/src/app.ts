@@ -10,7 +10,7 @@ import { ClientAbortedError, HttpError, ModelError } from "./errors.ts";
 import type { ModelClient, ImageInput, ModelRequest } from "./llm.ts";
 import { DEFAULT_MEDIA_CONFIG, Semaphore, extractVideoFrames, normaliseImage, receiveToFile } from "./media.ts";
 import type { MediaConfig } from "./media.ts";
-import { GUIDE_ASK, GUIDE_SYSTEM, PLAN_ASK, PLAN_SYSTEM, REFINE_ASK, REFINE_SYSTEM, guideIntro, planIntro, refineIntro } from "./prompts.ts";
+import { GUIDE_ASK, GUIDE_SYSTEM, PLAN_ASK, PLAN_SYSTEM, REFINE_ASK, REFINE_SYSTEM, guideIntro, planIntro, refineIntro, scoutSourceLabel } from "./prompts.ts";
 import { applySideRule, judgeSide, measuredFacts } from "./measure.ts";
 import type { SideRuleContext } from "./measure.ts";
 import { GUIDE_SCHEMA, GUIDE_SCHEMA_MEASURED, PLAN_SCHEMA, REFINEMENT_SCHEMA } from "./schemas.ts";
@@ -402,7 +402,7 @@ export class GafferApp {
     const picked: { media: MediaRecord; file: string; label: string }[] = [];
     for (const p of photos) {
       if (picked.length >= max) break;
-      picked.push({ media: p, file: p.files[0], label: `Image ${picked.length + 1}: scout photo (${p.source ?? "phone"}).` });
+      picked.push({ media: p, file: p.files[0], label: `Image ${picked.length + 1}: scout photo, ${scoutSourceLabel(p.source, "photo")}.` });
     }
     const remaining = max - picked.length;
     const totalFrames = videos.reduce((n, v) => n + v.files.length, 0);
@@ -412,7 +412,7 @@ export class GafferApp {
         const n = Math.min(perVideo[vi], v.files.length);
         for (let k = 0; k < n && picked.length < max; k++) {
           const idx = n === 1 ? Math.floor(v.files.length / 2) : Math.round((k * (v.files.length - 1)) / (n - 1));
-          picked.push({ media: v, file: v.files[idx], label: `Image ${picked.length + 1}: frame ${idx + 1} of ${v.files.length} from scouting video ${vi + 1}.` });
+          picked.push({ media: v, file: v.files[idx], label: `Image ${picked.length + 1}: frame ${idx + 1} of ${v.files.length} from scouting video ${vi + 1}, ${scoutSourceLabel(v.source, "video")}.` });
         }
       });
     }

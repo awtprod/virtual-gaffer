@@ -397,6 +397,34 @@ describe("plan and refine", () => {
     }
   });
 
+  test("plan labels say which camera took each scout photo or video, and an omitted source stays unknown", async () => {
+    const session = await createSession(s, { lights: [] });
+    const raw = async (file: string, kind: string, type: string) =>
+      fetch(`${s.base}/v1/sessions/${session.id}/media?kind=${kind}`, { method: "POST", headers: ownerHeaders({ "content-type": type }), body: await readFile(file) });
+    assert.equal((await upload(s, session.id, fixtures.jpg, "photo", "image/jpeg", "phone")).status, 201);
+    assert.equal((await raw(fixtures.jpg, "photo", "image/jpeg")).status, 201, "library photo: no source");
+    assert.equal((await upload(s, session.id, fixtures.jpg, "photo", "image/jpeg", "camera")).status, 201);
+    assert.equal((await raw(fixtures.mp4, "video", "video/mp4")).status, 201, "library video: no source");
+
+    assert.equal((await postJson(`/v1/sessions/${session.id}/plan`, { lights: LIGHTS })).status, 200);
+    const labels = model.calls.at(-1)!.images.map((i: { label: string }) => i.label);
+    assert.match(labels[0], /^Image 1: scout photo, taken with the iPhone camera in the app\.$/);
+    assert.match(labels[1], /^Image 2: scout photo, source not stated by the app \(for example picked from the photo library\): which camera took it is not known\.$/);
+    assert.match(labels[2], /^Image 3: scout photo, taken with the cinema camera\.$/);
+    const videoLabels = labels.slice(3);
+    assert.ok(videoLabels.length > 0);
+    for (const l of videoLabels) assert.match(l, /from scouting video 1, source not stated by the app \(for example picked from the photo library\): which camera recorded it is not known\.$/);
+    for (const l of [labels[1], ...videoLabels]) assert.doesNotMatch(l, /phone|iPhone/, "an unknown source is never called the phone");
+    assert.match(model.calls.at(-1)!.intro, /which camera took it when the app knows; when it does not, do not assume one/);
+  });
+
+  test("a scout video recorded in the app is labelled as the phone's", async () => {
+    const session = await createSession(s, { lights: [] });
+    assert.equal((await upload(s, session.id, fixtures.mp4, "video", "video/mp4", "phone")).status, 201);
+    assert.equal((await postJson(`/v1/sessions/${session.id}/plan`, { lights: LIGHTS })).status, 200);
+    for (const i of model.calls.at(-1)!.images) assert.match(i.label, /from scouting video 1, recorded with the iPhone camera in the app\.$/);
+  });
+
   test("plan with an empty lights list is allowed (advice only)", async () => {
     const session = await createSession(s);
     await upload(s, session.id, fixtures.png, "photo", "image/png");

@@ -28,7 +28,7 @@ enum DemoTour {
             if shoot.scout.isEmpty {
                 for i in 1...3 {
                     if let data = DemoFrameSource.render(round: i).jpegData(compressionQuality: 0.8),
-                       let item = try? ScoutMedia.photo(data: data) {
+                       let item = try? ScoutMedia.photo(data: data, source: nil) {
                         shoot.addScout(item)
                     }
                 }

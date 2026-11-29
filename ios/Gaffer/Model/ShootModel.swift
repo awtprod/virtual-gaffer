@@ -52,6 +52,8 @@ struct ScoutItem: Identifiable {
     var kind: MediaKind
     var contentType: UploadContentType
     var body: UploadBody
+    /// The camera that took it: `.phone` for an in-app capture; nil when not known (picked from the library).
+    var source: MediaSource?
     var upload: Upload = .waiting
 }
 
@@ -165,7 +167,7 @@ final class ShootModel {
             do {
                 let b = try self.backend()
                 let sid = try await self.ensureSession(b)
-                let media = try await b.upload(sessionId: sid, kind: item.kind, contentType: item.contentType, body: item.body) { [weak self] p in
+                let media = try await b.upload(sessionId: sid, kind: item.kind, source: item.source, contentType: item.contentType, body: item.body) { [weak self] p in
                     Task { @MainActor in
                         if case .uploading = self?.scout.first(where: { $0.id == id })?.upload { self?.setUpload(id, .uploading(p)) }
                     }

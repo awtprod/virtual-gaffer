@@ -14,14 +14,6 @@ protocol GafferBackend: Sendable {
     func guide(sessionId: String, _ body: GuideRequest) async throws -> GuideTick
 }
 
-extension GafferBackend {
-    /// Scout media, labelled as before (phone).
-    func upload(sessionId: String, kind: MediaKind, contentType: UploadContentType, body: UploadBody,
-                progress: (@Sendable (Double) -> Void)?) async throws -> Media {
-        try await upload(sessionId: sessionId, kind: kind, source: .phone, contentType: contentType, body: body, progress: progress)
-    }
-}
-
 struct LiveBackend: GafferBackend {
     let api: GafferAPI
     var isDemo: Bool { false }

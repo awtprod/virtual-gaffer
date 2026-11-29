@@ -73,7 +73,7 @@ export function planIntro(lights: Light[], look: string | undefined, notes: stri
     look ? `Requested look: ${look}` : "No look requested: choose the look this location does best and offer alternatives.",
   ];
   if (notes) parts.push(`Notes from the filmmaker: ${notes}`);
-  parts.push("", `Scout images of the location follow (${imageCount}). Labels say whether each is a photo or a frame from a scouting video.`);
+  parts.push("", `Scout images of the location follow (${imageCount}). Labels say whether each is a photo or a frame from a scouting video, and which camera took it when the app knows; when it does not, do not assume one.`);
   return parts.join("\n");
 }
 
@@ -119,6 +119,19 @@ export function refineIntro(args: {
   const when = args.frameCapturedAt ? `, captured at ${args.frameCapturedAt}` : "";
   parts.push("", `The first image is the frame to judge (${FRAME_SOURCE[args.frameSource ?? "unknown"]}${when}). Any further images are the original scout photos, for reference only.`);
   return parts.join("\n");
+}
+
+/** Where a scout photo or video came from, for its image label. No source = not known (a library import): never guessed. */
+export function scoutSourceLabel(source: MediaSource | undefined, kind: "photo" | "video"): string {
+  const verb = kind === "photo" ? "took" : "recorded";
+  switch (source) {
+    case "phone":
+      return `${kind === "photo" ? "taken" : "recorded"} with the iPhone camera in the app`;
+    case "camera":
+      return `${kind === "photo" ? "taken" : "recorded"} with the cinema camera`;
+    default:
+      return `source not stated by the app (for example picked from the photo library): which camera ${verb} it is not known`;
+  }
 }
 
 const FRAME_SOURCE: Record<MediaSource | "unknown", string> = {
