@@ -254,6 +254,8 @@ public final class GuideEngine {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var baselines: [String: Data] = [:]
+    /// The face measured on the last tick that found one: the measurer follows this person across ticks.
+    @ObservationIgnored private var subject: FaceBox?
     @ObservationIgnored private var historyOwner: String?
     @ObservationIgnored private var deduper = SpeechDeduper()
     @ObservationIgnored private var errorStreak = 0
@@ -262,7 +264,8 @@ public final class GuideEngine {
     @ObservationIgnored private var balanceStart: Duration?
     /// When the guide was paused, so paused time is not counted against the balance time cap.
     @ObservationIgnored private var pausedAt: Duration?
-    /// Set lights that were not connected when balance turned the lights on; turned on when they come back.
+    /// Set lights that are still off in balance: not connected when balance turned the lights on, or they did
+    /// not take the switch-on. Retried every tick; balance does not finish while any is left.
     @ObservationIgnored private var balanceMissing: Set<String> = []
     /// Lights whose value changes were skipped because they were not connected (reported once each).
     @ObservationIgnored private var skippedOffline: Set<String> = []
@@ -519,7 +522,10 @@ public final class GuideEngine {
         }
         var failed = await applyAll(offs, g)
         guard live(g) else { return failed }
-        if config.captureBaseline, !failed.contains(target.id), baselines[target.id] == nil {
+        // A new baseline every time this light is (re)started: after a pause or a Back the subject or the shot may
+        // have moved, and an old light-off frame would then compare different pixels.
+        baselines[target.id] = nil
+        if config.captureBaseline, !failed.contains(target.id) {
             guard await sleep(config.settleDelay), live(g) else { return failed }
             do {
                 baselines[target.id] = try await frames.guideFrameJPEG()
@@ -559,7 +565,8 @@ public final class GuideEngine {
         guard live(g) else { return failed }
         for id in failed.sorted() {
             let name = state.lights.first { $0.id == id }?.name ?? "A light"
-            state.lightIssues.append("\(name) didn't respond: \(messages[id] ?? "no answer")")
+            let issue = "\(name) didn't respond: \(messages[id] ?? "no answer")"
+            if !state.lightIssues.contains(issue) { state.lightIssues.append(issue) }
         }
         return failed
     }
@@ -647,8 +654,9 @@ public final class GuideEngine {
         if !balanceLightsOn {
             let set = state.lights.filter(\.isSet)
             let ready = set.filter { lightsControl.isConnected($0.id) }
-            _ = await applyAll(ready.map(\.setting), g)
+            let failedOn = await applyAll(ready.map(\.setting), g)
             guard live(g) else { return }
+            balanceMissing.formUnion(failedOn)
             for l in set where !ready.contains(where: { $0.id == l.id }) {
                 balanceMissing.insert(l.id)
                 state.lightIssues.append("\(l.name) is not connected, so it is still off.")
@@ -660,18 +668,20 @@ public final class GuideEngine {
         if balanceStart == nil { balanceStart = clock.now() }
         while live(g), state.phase == .balance {
             if state.balanceTicks >= config.balanceMaxTicks || clock.now() - (balanceStart ?? clock.now()) >= config.balanceMaxDuration {
-                let why = state.balanceTicks >= config.balanceMaxTicks
+                var why = state.balanceTicks >= config.balanceMaxTicks
                     ? "Stopped after \(state.balanceTicks) checks without a match."
                     : "Stopped after \(Self.durationText(config.balanceMaxDuration)) without a match."
+                if let off = missingNames { why += " \(off) never came on." }
                 finish(.gaveUp(why))
                 await say("That's as close as I can get. Check the values.", g)
                 return
             }
-            // A set light that was offline when balance began: turn it on once it is back.
+            // A set light that is still off (offline when balance began, or it did not take the switch-on):
+            // turn it on once it is connected; one that fails again stays in the set.
             let back = state.lights.filter { balanceMissing.contains($0.id) && lightsControl.isConnected($0.id) }
             if !back.isEmpty {
                 balanceMissing.subtract(back.map(\.id))
-                _ = await applyAll(back.map(\.setting), g)
+                balanceMissing.formUnion(await applyAll(back.map(\.setting), g))
                 guard live(g), await sleep(config.settleDelay), live(g) else { return }
             }
             guard let tick = await tick(step: .balance, lightId: nil, g) else { continue }
@@ -684,15 +694,34 @@ public final class GuideEngine {
             record(tick)
             state.goodStreak = tick.status == .good && adjustments.isEmpty ? state.goodStreak + 1 : 0
             if state.goodStreak >= config.lockAfterGood {
-                finish(.lit)
-                await say("You're lit.", g)
-                return
+                guard let off = missingNames else {
+                    finish(.lit)
+                    await say("You're lit.", g)
+                    return
+                }
+                // The others look right, but a planned light is still off: not finished. Keep retrying it; the
+                // operator can fix the light, go Back to it, or stop (the cap ends it with a reason naming it).
+                let line = "\(off) \(balanceMissing.count == 1 ? "is" : "are") still off."
+                state.instruction = line
+                state.detail = "Balanced with the others. Check \(off): it didn't switch on."
+                checkFreeze(g)
+                await sayServerLine(line, g)
+                guard live(g) else { return }
+                _ = await sleep(arrived + config.minTickSpacing - clock.now())
+                continue
             }
             checkFreeze(g)
             await sayServerLine(tick.say, g)
             guard live(g) else { return }
             _ = await sleep(arrived + config.minTickSpacing - clock.now())
         }
+    }
+
+    /// "Fill" or "Fill and Back" for set lights still off in balance, nil when none.
+    private var missingNames: String? {
+        let names = state.lights.filter { balanceMissing.contains($0.id) }.map(\.name)
+        guard let last = names.last else { return nil }
+        return names.count == 1 ? last : "\(names.dropLast().joined(separator: ", ")) and \(last)"
     }
 
     static func durationText(_ d: Duration) -> String {
@@ -753,8 +782,9 @@ public final class GuideEngine {
         var outcome: MeasureOutcome?
         if let measure {
             // Bounded and cancellable by the measurer itself; a slow frame is skipped, not waited for.
-            outcome = await measure(frame, baseline)
+            outcome = await measure(frame, baseline, subject)
             guard live(g) else { return nil }
+            if let m = outcome?.measure, m.face, let box = m.faceBox { subject = box }
         }
         let feedback = state.pendingFeedback
         let request = GuideRequest(step: step, lightId: lightId, frame: frame, baseline: baseline,

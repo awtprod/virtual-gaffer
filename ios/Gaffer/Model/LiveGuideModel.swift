@@ -179,7 +179,7 @@ final class LiveGuideModel {
         for p in plan.placements { names[p.lightId] = lights.light(p.lightId)?.label }
         let e = GuideEngine(plan: plan, names: names, lights: StoreGuideLights(lights), frames: LiveSourceFrames(source),
                             voice: voice, call: call,
-                            measure: { [measurer] frame, baseline in await measurer.measure(frame: frame, baseline: baseline) })
+                            measure: { [measurer] frame, baseline, subject in await measurer.measure(frame: frame, baseline: baseline, subject: subject) })
         e.freezeWhen = tourFreeze
         FrameMeasurer.warmUp()
         engine = e
