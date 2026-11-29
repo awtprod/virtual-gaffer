@@ -189,9 +189,10 @@ final class LiveServerTests: XCTestCase {
         print("LIVE guide overlap: \([ra, rb].map { if case .success = $0 { return "ok" } else { return "busy" } })")
     }
 
-    /// The real phone-side measurer against the real server: a frame whose lit side is opposite to the plan's
-    /// intended key side must be answered "move" by the server itself (no model call, well under a second),
-    /// naming the intended side; the matching frame must not be told it is on the wrong side.
+    /// The real phone-side measurer against the real server: a frame whose light (measured against a light-off
+    /// baseline) is opposite to the plan's intended key side must be answered "move" by the server itself (no
+    /// model call, well under a second), naming the intended side; the matching frame must not be told it is on
+    /// the wrong side. Without a baseline the same reading includes room light, so the server must not force it.
     func testLiveGuideMeasuredSide() async throws {
         let env = ProcessInfo.processInfo.environment
         guard let urlString = env["GAFFER_LIVE_URL"], !urlString.isEmpty,
@@ -219,7 +220,15 @@ final class LiveServerTests: XCTestCase {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "portrait_rembrandt", withExtension: "jpg", subdirectory: "Fixtures"))
         let original = try FrameMeasurer.image(Data(contentsOf: url))
         let mirror = FrameMeasurerTests.mirrored(original)
-        let frames = [("original", try GuideFrameEncoder.jpeg(from: original)), ("mirror", try GuideFrameEncoder.jpeg(from: mirror))]
+        let frames = [("original", original), ("mirror", mirror)]
+        /// The same shot with the light off: only a dim, even room light is left.
+        func lightOff(_ img: CGImage) -> CGImage {
+            let ctx = FrameMeasurerTests.context(img.width, img.height)
+            ctx.draw(img, in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
+            ctx.setFillColor(CGColor(gray: 0, alpha: 0.6))
+            ctx.fill(CGRect(x: 0, y: 0, width: img.width, height: img.height))
+            return ctx.makeImage()!
+        }
 
         func litSide(_ m: FrameMeasure) -> String? {
             let l = m.lightLeft ?? m.left, r = m.lightRight ?? m.right
@@ -228,21 +237,27 @@ final class LiveServerTests: XCTestCase {
             if r >= 1.25 * l && r >= 0.02 { return "camera-right" }
             return nil
         }
-        var measured: [(name: String, jpeg: Data, m: FrameMeasure, side: String?)] = []
-        for (name, jpeg) in frames {
-            let m = try FrameMeasurer.measure(frame: try FrameMeasurer.image(jpeg), baseline: nil)
+        var measured: [(name: String, jpeg: Data, baseline: Data, m: FrameMeasure, side: String?)] = []
+        for (name, img) in frames {
+            let jpeg = try GuideFrameEncoder.jpeg(from: img), baseline = try GuideFrameEncoder.jpeg(from: lightOff(img))
+            let m = try FrameMeasurer.measure(frame: try FrameMeasurer.image(jpeg), baseline: try FrameMeasurer.image(baseline))
+            XCTAssertNotNil(m.lightLeft, "\(name): the light-off baseline gives the light's own numbers")
             let side = litSide(m)
             print("LIVE measured \(name): face=\(m.face) left=\(m.left.map { String(format: "%.4f", $0) } ?? "-") right=\(m.right.map { String(format: "%.4f", $0) } ?? "-") clipped=\(m.clipped.map { String(format: "%.4f", $0) } ?? "-") litSide=\(side ?? "none") bytes=\(jpeg.count)")
-            measured.append((name, jpeg, m, side))
+            measured.append((name, jpeg, baseline, m, side))
         }
         let matching = try XCTUnwrap(measured.first { $0.side == intended }, "no frame measured lit on the intended side \(intended)")
         let opposite = try XCTUnwrap(measured.first { $0.side != nil && $0.side != intended }, "no frame measured lit on the opposite side")
 
         let states = plan.placements.map(\.setting)
-        func tick(_ f: (name: String, jpeg: Data, m: FrameMeasure, side: String?), withMeasured: Bool) async throws -> (GuideTick, Double) {
+        func tick(_ f: (name: String, jpeg: Data, baseline: Data, m: FrameMeasure, side: String?), withMeasured: Bool,
+                  withBaseline: Bool = true) async throws -> (GuideTick, Double) {
             let t0 = Date()
+            var m = f.m
+            if !withBaseline { m.lightLeft = nil; m.lightRight = nil; m.lightTop = nil; m.lightBottom = nil }
             let r = try await api.guide(sessionId: sid, GuideRequest(step: .position, lightId: key.lightId, frame: f.jpeg,
-                                                                     measured: withMeasured ? f.m : nil, lightStates: states))
+                                                                     baseline: withBaseline ? f.baseline : nil,
+                                                                     measured: withMeasured ? m : nil, lightStates: states))
             return (r, Date().timeIntervalSince(t0))
         }
 
@@ -258,6 +273,11 @@ final class LiveServerTests: XCTestCase {
         print("LIVE measured MATCHING (\(matching.name)): status=\(mat.status) say=\"\(mat.say)\" detail=\(mat.detail ?? "-") seconds=\(String(format: "%.2f", matSecs))")
         let text = (mat.say + " " + (mat.detail ?? "")).lowercased()
         XCTAssertFalse(text.contains("wrong side") || text.contains("other side"), "matching frame called wrong-sided: \(text)")
+
+        // No baseline: the whole-face reading may be room light, so it goes to the model instead of being forced.
+        let (frameOnly, frameOnlySecs) = try await tick(opposite, withMeasured: true, withBaseline: false)
+        print("LIVE measured OPPOSITE without baseline: status=\(frameOnly.status) say=\"\(frameOnly.say)\" detail=\(frameOnly.detail ?? "-") seconds=\(String(format: "%.2f", frameOnlySecs))")
+        XCTAssertFalse(frameOnly.detail?.hasPrefix("Measured on the phone:") ?? false, "a whole-face reading must not get the deterministic answer: \(frameOnly.detail ?? "-")")
 
         // Informational: the opposite frame without `measured`.
         let (bare, bareSecs) = try await tick(opposite, withMeasured: false)

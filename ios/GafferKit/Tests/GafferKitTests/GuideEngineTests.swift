@@ -68,6 +68,7 @@ final class FakeClock: WriteClock, @unchecked Sendable {
 final class LightsBox {
     var lights: FakeLights?
     var balances = 0
+    func setFailing(_ ids: Set<String>) { lights?.failing = ids }
     func setConnected(_ id: String, _ on: Bool) {
         if on { lights?.connected.insert(id) } else { lights?.connected.remove(id) }
     }
@@ -220,7 +221,7 @@ final class GuideEngineTests: XCTestCase {
     func testMeasurementGoesOutWithEveryTickAndIsShownWithItsAnswer() async throws {
         let seen = MeasureLog()
         let measured = FrameMeasure(face: true, left: 0.3, right: 0.1, faceBox: FaceBox(x: 0.4, y: 0.2, w: 0.2, h: 0.3))
-        let r = rig(connected: ["K"], measure: { frame, baseline in
+        let r = rig(connected: ["K"], measure: { frame, baseline, _ in
             let n = await seen.add(frame: frame, baseline: baseline)
             return n == 2 ? .skipped("took longer than 300 ms") : .measured(measured, ms: 12)
         }) { req, n in
@@ -239,8 +240,55 @@ final class GuideEngineTests: XCTestCase {
         XCTAssertEqual(calls[0].baseline?.base64EncodedString(), reqs[0].baselineJpegBase64, "with the light's baseline")
     }
 
+    /// VG-05: the face measured on one tick is handed to the next measurement, so the measurer can follow it.
+    func testSubjectFromTheLastMeasurementGoesToTheNext() async throws {
+        let seen = MeasureLog()
+        let boxes = [FaceBox(x: 0.4, y: 0.2, w: 0.2, h: 0.3), FaceBox(x: 0.42, y: 0.2, w: 0.2, h: 0.3)]
+        let r = rig(connected: ["K"], measure: { frame, baseline, subject in
+            let n = await seen.add(frame: frame, baseline: baseline, subject: subject)
+            switch n {
+            case 1: return .measured(FrameMeasure(face: true, left: 0.3, right: 0.1, faceBox: boxes[0]), ms: 1)
+            case 2: return .skipped("More than one face in frame; not sure which is the subject.")
+            case 3: return .measured(.noFace, ms: 1)
+            default: return .measured(FrameMeasure(face: true, left: 0.3, right: 0.1, faceBox: boxes[1]), ms: 1)
+            }
+        }) { req, n in
+            req.step == .position ? Self.tick(n < 5 ? .move : .good, "s\(n)") : Self.tick(.good, "ok")
+        }
+        r.engine.start()
+        try await waitFor("key set") { r.engine.state.lights[0].status == .set }
+        r.engine.stop()
+        let subjects = await seen.calls.map(\.subject)
+        XCTAssertNil(subjects[0])
+        XCTAssertEqual(subjects[1], boxes[0])
+        XCTAssertEqual(subjects[2], boxes[0], "a skipped (ambiguous) tick keeps the subject")
+        XCTAssertEqual(subjects[3], boxes[0], "a tick with no face keeps the subject")
+        XCTAssertEqual(subjects[4], boxes[1], "it follows the subject as it moves")
+    }
+
+    /// VG-02: a light that is started again (resume, Back) gets a new light-off frame, not the old one.
+    func testBaselineIsRetakenWhenALightIsStartedAgain() async throws {
+        let seen = MeasureLog()
+        let r = rig(connected: ["K"], measure: { frame, baseline, _ in
+            _ = await seen.add(frame: frame, baseline: baseline)
+            return .skipped("test")
+        }) { _, _ in try await ScriptServer.hold() }
+        r.engine.start()
+        try await waitFor("first tick") { r.frames.grabs >= 2 }
+        try await waitRequests(r.server, "first request") { $0.count >= 1 }
+        r.engine.pause()
+        r.engine.resume()
+        try await waitRequests(r.server, "request after resume") { $0.count >= 2 }
+        r.engine.stop()
+        let reqs = await r.server.requests
+        let first = try XCTUnwrap(reqs[0].baselineJpegBase64), second = try XCTUnwrap(reqs[1].baselineJpegBase64)
+        XCTAssertNotEqual(first, second, "the baseline was taken again after resuming")
+        let calls = await seen.calls
+        XCTAssertEqual(calls.last?.baseline?.base64EncodedString(), second, "the new baseline is the one measured against")
+    }
+
     func testMeasurementOnScreenFollowsTheAnswer() async throws {
-        let r = rig(connected: ["K"], measure: { _, _ in .measured(FrameMeasure(face: true, left: 0.1, right: 0.4), ms: 5) }) { _, _ in
+        let r = rig(connected: ["K"], measure: { _, _, _ in .measured(FrameMeasure(face: true, left: 0.1, right: 0.4), ms: 5) }) { _, _ in
             Self.tick(.move, "Swing it round")
         }
         r.engine.freezeWhen = { $0.indicator == .move }
@@ -469,6 +517,49 @@ final class GuideEngineTests: XCTestCase {
         }
     }
 
+    /// VG-07: a set light that is connected but rejects the balance switch-on is retried, and balance does not
+    /// finish while it is off.
+    func testBalanceDoesNotFinishWhileASetLightDidNotSwitchOn() async throws {
+        let box = LightsBox()
+        var config = GuideConfig()
+        config.balanceMaxTicks = 1000
+        config.balanceMaxDuration = .seconds(100_000)
+        let r = rig(connected: ["K", "F"], config: config) { req, _ in
+            if req.step == .position {
+                // The key is set and was switched off for the fill's solo; now it stops taking writes, so
+                // balance's switch-on fails although it is still connected.
+                if req.lightId == "F" { await box.setFailing(["K"]) }
+                return Self.tick(.good, "Good.")
+            }
+            // The key takes the switch-on again from the fifth balance check on.
+            if await box.nextBalance() == 5 { await box.setFailing([]) }
+            return Self.tick(.good, "Looks right.")
+        }
+        box.lights = r.lights
+        r.engine.start()
+        try await waitFor("finished") { r.engine.state.phase == .finished }
+        XCTAssertEqual(r.engine.state.outcome, .lit)
+        XCTAssertGreaterThanOrEqual(box.balances, 6, "not finished on good ticks while the key was off")
+        XCTAssertEqual(r.lights.current["K"]?.power, true, "the key was retried and is on")
+        XCTAssertTrue(r.voice.spoken.contains("Key light is still off."), "\(r.voice.spoken)")
+        XCTAssertEqual(r.engine.state.lightIssues.filter { $0.hasPrefix("Key light didn't respond") }.count, 1, "reported once, not every retry: \(r.engine.state.lightIssues)")
+    }
+
+    func testBalanceGivesUpNamingASetLightThatNeverCameOn() async throws {
+        var config = GuideConfig()
+        config.balanceMaxTicks = 6
+        let box = LightsBox()
+        let r = rig(connected: ["K", "F"], config: config) { req, _ in
+            if req.lightId == "F" { await box.setFailing(["K"]) }
+            return Self.tick(.good, "Looks right.")
+        }
+        box.lights = r.lights
+        r.engine.start()
+        try await waitFor("finished") { r.engine.state.phase == .finished }
+        XCTAssertEqual(r.engine.state.outcome, .gaveUp("Stopped after 6 checks without a match. Key light never came on."))
+        XCTAssertNotEqual(r.voice.spoken.last, "You're lit.")
+    }
+
     func testGoodWithAdjustmentsDoesNotFinishBalance() async throws {
         let r = rig(connected: ["K"]) { req, n in
             if req.step == .position { return Self.tick(.good, "Good.") }
@@ -560,9 +651,9 @@ final class GuideEngineTests: XCTestCase {
 }
 
 actor MeasureLog {
-    private(set) var calls: [(frame: Data, baseline: Data?)] = []
-    func add(frame: Data, baseline: Data?) -> Int {
-        calls.append((frame, baseline))
+    private(set) var calls: [(frame: Data, baseline: Data?, subject: FaceBox?)] = []
+    func add(frame: Data, baseline: Data?, subject: FaceBox? = nil) -> Int {
+        calls.append((frame, baseline, subject))
         return calls.count
     }
 }

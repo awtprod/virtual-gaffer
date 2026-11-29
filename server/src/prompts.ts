@@ -188,7 +188,11 @@ export function guideIntro(args: {
     const others = plan.placements.filter((p) => p.lightId !== args.lightId && p.role !== "unused");
     if (others.length > 0) parts.push("", "The other lights in the plan (off right now):", ...others.map(placementLine));
   } else {
-    parts.push("Step: balance. Every placed light is on.", "", "Inventory:", ...args.lights.map((l) => JSON.stringify(l)), "", "The plan, in setting order:", ...plan.placements.map(placementLine));
+    // The app reports each light's state; a placed light it reports off (skipped, or it did not
+    // take the switch-on) must not be described as on. The app decides when balance is finished.
+    const off = plan.placements.filter((p) => p.role !== "unused" && args.lightStates.some((s) => s.lightId === p.lightId && !s.power)).map((p) => nameOf(p.lightId));
+    const onLine = off.length === 0 ? "Step: balance. Every placed light is on." : `Step: balance. Every placed light should be on, but the app reports these OFF (skipped, or they did not switch on): ${off.join(", ")}. What you see comes from the others; do not count on light from these.`;
+    parts.push(onLine, "", "Inventory:", ...args.lights.map((l) => JSON.stringify(l)), "", "The plan, in setting order:", ...plan.placements.map(placementLine));
   }
   parts.push("", "Current values of the lights (reported by the app):", args.lightStates.length > 0 ? args.lightStates.map((s) => JSON.stringify({ light: nameOf(s.lightId), ...s })).join("\n") : "(not reported)");
   parts.push("", args.history.length > 0 ? `Your last answers for this step, oldest first:\n${args.history.map((h) => JSON.stringify(h)).join("\n")}` : "This is the first frame of this step.");

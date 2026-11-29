@@ -113,6 +113,9 @@ describe("measure: the side rule", () => {
     }
     assert.equal(applySideRule({ step: "balance", role: undefined, judgement: wrong, history: [] }), undefined);
     assert.equal(applySideRule({ step: "position", role: "key", judgement: { verdict: "no_opinion" }, history: [] }), undefined);
+    const frameOnly: SideJudgement = { lit: { side: "right", ratio: 2.4, source: "frame" }, intended: "left", verdict: "wrong_side" };
+    assert.equal(applySideRule({ step: "position", role: "key", judgement: frameOnly, history: [] }), undefined, "whole-face reading: no forced move");
+    assert.equal(applySideRule({ step: "position", role: "fill", judgement: frameOnly, history: [] }, good), good, "whole-face reading: the model's good stands");
   });
 
   test("defence in depth: a model `good` on a guarded wrong side becomes the deterministic move; other answers stand", () => {
@@ -242,16 +245,16 @@ describe("guide route with measured", () => {
 
   test("key measured on the wrong side → instant move to camera-left, the model is not called; the slot is released", async () => {
     const before = model.guideCalls().length;
-    const res = await guide({ measured: { face: true, left: 0.1, right: 0.3 } });
+    const res = await guide({ measured: { face: true, left: 0.1, right: 0.3, lightLeft: 0.1, lightRight: 0.3 } });
     assert.equal(res.status, 200);
     const t = await json(res);
     assert.equal(t.status, "move");
     assert.equal(t.say, "Wrong side. Bring it around to camera-left.");
-    assert.match(t.detail, /camera-right half of the face is 3\.0× brighter/);
+    assert.match(t.detail, /this light makes the camera-right half of the face 3\.0× brighter/);
     assert.deepEqual(t.adjustments, []);
     assert.equal(model.guideCalls().length, before, "no model call");
     // Slot released: the next tick (now on the right side) reaches the model.
-    assert.equal((await guide({ measured: { face: true, left: 0.3, right: 0.1 } })).status, 200);
+    assert.equal((await guide({ measured: { face: true, left: 0.3, right: 0.1, lightLeft: 0.3, lightRight: 0.1 } })).status, 200);
     assert.equal(model.guideCalls().length, before + 1);
   });
 
@@ -264,8 +267,37 @@ describe("guide route with measured", () => {
     assert.equal(model.guideCalls().length, before);
   });
 
+  // VG-01: without a baseline the halves include room light, so a window camera-left must not
+  // send a fill that is correctly placed camera-right to the other side.
+  test("no baseline: a whole-face reading never forces a move; the model decides, with it as context", async () => {
+    for (const [lightId, measured] of [
+      [PANEL_B.id, { face: true, left: 0.32, right: 0.1 }], // fill planned camera-right, window camera-left
+      [COB.id, { face: true, left: 0.1, right: 0.32 }], // key planned camera-left, window camera-right
+    ] as const) {
+      model.onGuide = () => ({ status: "good", say: "Good. Hold it there.", detail: "Its highlight is on the planned side.", adjustments: [] });
+      const before = model.guideCalls().length;
+      const t = await json(await guide({ lightId, measured }));
+      assert.equal(t.status, "good", "the model's good stands");
+      assert.equal(model.guideCalls().length, before + 1, "the model was asked");
+      const intro = model.guideCalls().at(-1)!.intro;
+      assert.match(intro, /the whole face is 3\.2× brighter .*includes room light .*does NOT by itself show which side this light is on/);
+      assert.doesNotMatch(intro, /So this light is on|NOT on the planned side|on the planned side\./);
+    }
+  });
+
+  test("same ambient, fill swapped between sides: only the light-only reading forces the move", async () => {
+    const window = { left: 0.32, right: 0.1 };
+    const before = model.guideCalls().length;
+    const placedRight = await json(await guide({ lightId: PANEL_B.id, measured: { face: true, ...window, lightLeft: 0.01, lightRight: 0.08 } }));
+    assert.notEqual(placedRight.say, "Wrong side. Bring it around to camera-right.");
+    assert.equal(model.guideCalls().length, before + 1);
+    const placedLeft = await json(await guide({ lightId: PANEL_B.id, measured: { face: true, ...window, lightLeft: 0.08, lightRight: 0.01 } }));
+    assert.equal(placedLeft.say, "Wrong side. Bring it around to camera-right.");
+    assert.equal(model.guideCalls().length, before + 1, "forced without the model");
+  });
+
   test("history variation: the same line is not said twice in a row", async () => {
-    const m = { face: true, left: 0.1, right: 0.3 };
+    const m = { face: true, lightLeft: 0.1, lightRight: 0.3 };
     const first = (await json(await guide({ measured: m }))).say;
     const second = (await json(await guide({ measured: m, history: [{ status: "move", say: first }] }))).say;
     assert.notEqual(second, first);
@@ -274,12 +306,12 @@ describe("guide route with measured", () => {
 
   test("right side → the model is called with the fact, without brightSide, and its good stands", async () => {
     model.onGuide = () => ({ status: "good", say: "Good. Hold it there.", detail: "Camera-left cheek lit.", adjustments: [] });
-    const t = await json(await guide({ measured: { face: true, left: 0.3, right: 0.1, top: 0.3, bottom: 0.2, clipped: 0.2 } }));
+    const t = await json(await guide({ measured: { face: true, lightLeft: 0.3, lightRight: 0.1, top: 0.3, bottom: 0.2, clipped: 0.2 } }));
     assert.equal(t.status, "good");
     const call = model.guideCalls().at(-1)!;
     assert.equal(call.schema, GUIDE_SCHEMA_MEASURED);
     assert.equal("brightSide" in GUIDE_SCHEMA_MEASURED.properties, false);
-    assert.match(call.intro, /MEASURED on the phone: the face \(only this light is on\) is 3\.0× brighter on the camera-LEFT half .*Treat this as fact; do not contradict it\./);
+    assert.match(call.intro, /MEASURED on the phone: this light's contribution \(frame minus baseline\) is 3\.0× brighter on the camera-LEFT half .*Treat this as fact; do not contradict it\./);
     assert.match(call.intro, /upper half of the face is 1\.5× brighter/);
     assert.match(call.intro, /20% of the face is clipped/);
   });
@@ -287,7 +319,7 @@ describe("guide route with measured", () => {
   test("back light measured opposite its map side is not guarded: the model decides and its good stands", async () => {
     model.onGuide = () => ({ status: "good", say: "Good. Hold it there.", detail: null, adjustments: [] });
     const before = model.guideCalls().length;
-    const t = await json(await guide({ lightId: PANEL_A.id, measured: { face: true, left: 0.3, right: 0.1 } }));
+    const t = await json(await guide({ lightId: PANEL_A.id, measured: { face: true, lightLeft: 0.3, lightRight: 0.1 } }));
     assert.equal(t.status, "good");
     assert.equal(model.guideCalls().length, before + 1);
     assert.match(model.guideCalls().at(-1)!.intro, /NOT on the planned side/);
@@ -317,6 +349,18 @@ describe("guide route with measured", () => {
     const call = model.guideCalls().at(-1)!;
     assert.match(call.intro, /camera-RIGHT half of the face is 4\.0× brighter .*key-to-fill contrast/);
     assert.match(call.intro, /8% of the face is clipped/);
+  });
+
+  // VG-07: a placed light the app reports off is not described as on.
+  test("balance: placed lights reported off are named instead of 'every placed light is on'", async () => {
+    model.onGuide = () => ({ status: "move", say: "Fill is still off.", detail: null, adjustments: [] });
+    const states = [setting(COB.id, 60), { ...setting(PANEL_B.id, 20), power: false }, setting(PANEL_A.id, 30)];
+    await guide({ step: "balance", lightId: undefined, lightStates: states });
+    const off = model.guideCalls().at(-1)!.intro;
+    assert.match(off, /the app reports these OFF \(skipped, or they did not switch on\): Panel B\./);
+    assert.doesNotMatch(off, /Every placed light is on\./);
+    await guide({ step: "balance", lightId: undefined, lightStates: [setting(COB.id, 60), setting(PANEL_B.id, 20), setting(PANEL_A.id, 30)] });
+    assert.match(model.guideCalls().at(-1)!.intro, /Step: balance\. Every placed light is on\./);
   });
 
   const bad: [string, unknown][] = [

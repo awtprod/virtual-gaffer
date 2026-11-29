@@ -119,11 +119,15 @@ export type SideRuleContext = { step: "position" | "balance"; role: Role | undef
  * The one place the rule lives: a guarded light (key, fill) measured on the wrong side gets the
  * deterministic move and never a `good`. Called with no model tick before the model (a result
  * means: answer this, do not call the model), and with the model's tick after it.
+ *
+ * Only the light's own contribution (frame minus baseline) can force the move. Without a usable
+ * baseline the halves of the whole face include room light (a window, a practical), which can be
+ * brighter than the light being placed, so that reading is context for the model, never a verdict.
  */
 export function applySideRule(ctx: SideRuleContext, modelTick?: GuideTick): GuideTick | undefined {
   const { judgement: j } = ctx;
   const forced =
-    ctx.step === "position" && j.verdict === "wrong_side" && ctx.role !== undefined && GUARDED_ROLES.has(ctx.role) && j.lit !== undefined && j.intended !== undefined
+    ctx.step === "position" && j.verdict === "wrong_side" && ctx.role !== undefined && GUARDED_ROLES.has(ctx.role) && j.lit?.source === "light" && j.intended !== undefined
       ? wrongSideTick(j.lit, j.intended, ctx.history, ctx.feedback)
       : undefined;
   if (modelTick === undefined) return forced;
@@ -140,15 +144,21 @@ export function measuredFacts(step: "position" | "balance", m: FrameMeasure | un
   let sideStated = false;
   if (m === undefined || !m.face) return { lines, sideStated };
   if (step === "position") {
-    if (j.lit !== undefined) {
+    if (j.lit?.source === "light") {
       sideStated = true;
-      const what = j.lit.source === "light" ? "this light's contribution (frame minus baseline)" : "the face (only this light is on)";
       lines.push(
-        `MEASURED on the phone: ${what} is ${ratioWords(j.lit.ratio)} brighter on the ${CAM_UPPER(j.lit.side)} half of the face than on the ${CAM_UPPER(other(j.lit.side))} half. So this light is on ${cam(j.lit.side)}. Treat this as fact; do not contradict it.`,
+        `MEASURED on the phone: this light's contribution (frame minus baseline) is ${ratioWords(j.lit.ratio)} brighter on the ${CAM_UPPER(j.lit.side)} half of the face than on the ${CAM_UPPER(other(j.lit.side))} half. So this light is on ${cam(j.lit.side)}. Treat this as fact; do not contradict it.`,
       );
       if (j.intended !== undefined) {
         lines.push(j.verdict === "right_side" ? `Its plan puts it on ${cam(j.intended)}: it is on the planned side.` : `Its plan puts it on ${cam(j.intended)}: it is NOT on the planned side.`);
       }
+    } else if (j.lit !== undefined) {
+      // No usable baseline: the brighter half is a fact, but room light is in it, so it is not this light's side.
+      sideStated = true;
+      lines.push(
+        `MEASURED on the phone: the whole face is ${ratioWords(j.lit.ratio)} brighter on the ${CAM_UPPER(j.lit.side)} half than on the ${CAM_UPPER(other(j.lit.side))} half. Treat this as fact. It includes room light (windows, practicals), because no frame with this light off could be compared, so it does NOT by itself show which side this light is on: judge that from where this light's own highlight and the nose shadow fall.`,
+      );
+      if (j.intended !== undefined) lines.push(`Its plan puts it on ${cam(j.intended)}.`);
     }
     const h = litHeight(m);
     if (h !== undefined) {

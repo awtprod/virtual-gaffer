@@ -21,17 +21,21 @@ public enum MeasureOutcome: Sendable, Equatable {
     }
 }
 
-/// Injected into the guide engine: the guide frame and (position step) the baseline, both as sent.
-public typealias GuideMeasure = @Sendable (_ frame: Data, _ baseline: Data?) async -> MeasureOutcome
+/// Injected into the guide engine: the guide frame and (position step) the baseline, both as sent, and the
+/// face box of the subject measured on an earlier tick (nil until there is one), so the same person is followed.
+public typealias GuideMeasure = @Sendable (_ frame: Data, _ baseline: Data?, _ subject: FaceBox?) async -> MeasureOutcome
 
 public enum FrameMeasureError: Error, Equatable, LocalizedError {
     case unreadable
     case cancelled
+    /// Several faces and none of them is clearly the subject: nothing is measured, so nothing is forced.
+    case ambiguousSubject
 
     public var errorDescription: String? {
         switch self {
         case .unreadable: return "The frame couldn't be read for measuring."
         case .cancelled: return "Measuring was cancelled."
+        case .ambiguousSubject: return "More than one face in frame; not sure which is the subject."
         }
     }
 }
@@ -175,7 +179,7 @@ public struct FrameMeasurer: Sendable {
 
     /// Off the calling thread, bounded by `budget`, cancellable (cancels the Vision request). While an earlier,
     /// timed-out frame still occupies the detector (Vision's first load can take long), skips at once.
-    public func measure(frame: Data, baseline: Data?) async -> MeasureOutcome {
+    public func measure(frame: Data, baseline: Data?, subject: FaceBox? = nil) async -> MeasureOutcome {
         guard Self.inFlight.value == 0 else { return .skipped("still busy with an earlier frame") }
         let job = MeasureJob()
         let budget = self.budget
@@ -188,7 +192,7 @@ public struct FrameMeasurer: Sendable {
                     guard !job.isCancelled else { return }
                     let start = DispatchTime.now().uptimeNanoseconds
                     do {
-                        let m = try Self.measure(frameData: frame, baselineData: baseline, job: job)
+                        let m = try Self.measure(frameData: frame, baselineData: baseline, subject: subject, job: job)
                         let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
                         job.finish(.measured(m, ms: (ms * 10).rounded() / 10))
                     } catch FrameMeasureError.cancelled {
@@ -225,10 +229,10 @@ public struct FrameMeasurer: Sendable {
 
     // MARK: Synchronous core (also used by the tests)
 
-    static func measure(frameData: Data, baselineData: Data?, job: MeasureJob?) throws -> FrameMeasure {
+    static func measure(frameData: Data, baselineData: Data?, subject: FaceBox? = nil, job: MeasureJob?) throws -> FrameMeasure {
         let frame = try image(frameData)
         let baseline = try baselineData.map(image)
-        return try measure(frame: frame, baseline: baseline, job: job)
+        return try measure(frame: frame, baseline: baseline, subject: subject, job: job)
     }
 
     public static func image(_ data: Data) throws -> CGImage {
@@ -237,21 +241,59 @@ public struct FrameMeasurer: Sendable {
         return img
     }
 
-    /// Finds the largest face in `frame` and measures it (and `baseline` through the same box).
-    public static func measure(frame: CGImage, baseline: CGImage?) throws -> FrameMeasure {
-        try measure(frame: frame, baseline: baseline, job: nil)
+    /// Finds the subject in `frame` (see `chooseSubject`) and measures it (and `baseline` through the same box).
+    /// Throws `ambiguousSubject` when several faces could be the subject.
+    public static func measure(frame: CGImage, baseline: CGImage?, subject: FaceBox? = nil) throws -> FrameMeasure {
+        try measure(frame: frame, baseline: baseline, subject: subject, job: nil)
     }
 
-    static func measure(frame: CGImage, baseline: CGImage?, job: MeasureJob?) throws -> FrameMeasure {
-        guard let box = try largestFace(in: frame, job: job) else { return .noFace }
+    static func measure(frame: CGImage, baseline: CGImage?, subject: FaceBox?, job: MeasureJob?) throws -> FrameMeasure {
+        guard let box = try subjectFace(in: frame, previous: subject, job: job) else { return .noFace }
         if job?.isCancelled == true { throw FrameMeasureError.cancelled }
         let lit = try LinearImage(frame, only: box)
         var base: LinearImage?
         if let baseline, baseline.width == frame.width, baseline.height == frame.height {
             if job?.isCancelled == true { throw FrameMeasureError.cancelled }
-            base = try LinearImage(baseline, only: box)
+            // The baseline was taken earlier: if the face it shows is somewhere else now (he leaned, the shot was
+            // reframed), the same pixels are no longer the same skin and the difference is not this light. A dark
+            // baseline may show no face at all; the pixel check in `measure(_:baseline:box:)` covers that case.
+            let then = try detect(in: baseline, job: job)
+            if then.isEmpty || then.contains(where: { overlap($0, box) >= baselineOverlap }) {
+                base = try LinearImage(baseline, only: box)
+            }
         }
         return measure(lit, baseline: base, box: box)
+    }
+
+    /// The baseline's face must overlap the frame's this much (IoU) for the light-only numbers to be sent.
+    public static let baselineOverlap = 0.5
+    /// Over the face, the frame may be darker than the baseline by at most this share of how much brighter it
+    /// is. Adding a light only brightens; a moved subject or an exposure change darkens about as much as it
+    /// brightens. A guess, to tune on real footage.
+    public static let baselineDecrease = 0.25
+    /// A face overlapping the previous tick's subject this much (IoU) is taken to be the same person.
+    public static let followOverlap = 0.3
+    /// With no previous subject, a second face at least this share of the largest one's area makes it unclear.
+    public static let rivalArea = 0.5
+
+    public enum SubjectChoice: Sendable, Equatable {
+        case none
+        case face(FaceBox)
+        case ambiguous
+    }
+
+    /// Which detected face is the subject. One face: that one. Several: the one that overlaps the previous
+    /// subject (and only it); with no previous subject, the largest when it is clearly larger than the rest.
+    /// Otherwise ambiguous: a person stepping closer to the camera must not take over the readings.
+    public static func chooseSubject(_ faces: [FaceBox], previous: FaceBox?) -> SubjectChoice {
+        guard let first = faces.first else { return .none }
+        if faces.count == 1 { return .face(first) }
+        if let previous {
+            let ranked = faces.map { ($0, overlap($0, previous)) }.sorted { $0.1 > $1.1 }
+            return ranked[0].1 >= followOverlap && ranked[1].1 < followOverlap ? .face(ranked[0].0) : .ambiguous
+        }
+        let bySize = faces.sorted { $0.w * $0.h > $1.w * $1.h }
+        return bySize[1].w * bySize[1].h < rivalArea * bySize[0].w * bySize[0].h ? .face(bySize[0]) : .ambiguous
     }
 
     /// The largest face, as a top-left-origin box (nil when there is none).
@@ -265,20 +307,31 @@ public struct FrameMeasurer: Sendable {
     }
 
     static func largestFace(in image: CGImage, job: MeasureJob?) throws -> FaceBox? {
+        try face(in: image, job: job) { faces in faces.max { $0.w * $0.h < $1.w * $1.h } }
+    }
+
+    /// The subject (`chooseSubject`), mirror-averaged like `largestFace`; throws `ambiguousSubject`.
+    static func subjectFace(in image: CGImage, previous: FaceBox?, job: MeasureJob?) throws -> FaceBox? {
+        try face(in: image, job: job) { faces in
+            switch chooseSubject(faces, previous: previous) {
+            case .none: return nil
+            case let .face(b): return b
+            case .ambiguous: throw FrameMeasureError.ambiguousSubject
+            }
+        }
+    }
+
+    static func face(in image: CGImage, job: MeasureJob?, pick: ([FaceBox]) throws -> FaceBox?) throws -> FaceBox? {
         // Both detections run on the same canonical 8-bit sRGB pixels (the frame's own decode can differ in
         // format from a redrawn copy, and the detector notices), so a mirrored frame sees the same two images.
         guard let canonical = redraw(image, mirrored: false), let flipped = redraw(image, mirrored: true) else {
             throw FrameMeasureError.unreadable
         }
-        guard let box = try detectLargest(in: canonical, job: job) else { return nil }
+        guard let box = try pick(try detect(in: canonical, job: job)) else { return nil }
         if job?.isCancelled == true { throw FrameMeasureError.cancelled }
         let others = try detect(in: flipped, job: job).map { b in FaceBox(x: 1 - b.x - b.w, y: b.y, w: b.w, h: b.h) }
         guard let twin = others.max(by: { overlap($0, box) < overlap($1, box) }), overlap(twin, box) >= 0.3 else { return box }
         return FaceBox(x: (box.x + twin.x) / 2, y: (box.y + twin.y) / 2, w: (box.w + twin.w) / 2, h: (box.h + twin.h) / 2)
-    }
-
-    static func detectLargest(in image: CGImage, job: MeasureJob?) throws -> FaceBox? {
-        try detect(in: image, job: job).max { $0.w * $0.h < $1.w * $1.h }
     }
 
     /// Every face Vision finds, top-left-origin boxes.
@@ -348,13 +401,17 @@ public struct FrameMeasurer: Sendable {
         var lightSum = [Double](repeating: 0, count: 4)
         var count = [Int](repeating: 0, count: 4)
         var total = 0, clipped = 0
+        var increase = 0.0, decrease = 0.0
         for y in y0..<y1 {
             let cy = Double(y) + 0.5
             let vert = cy < midY ? 2 : (cy > midY ? 3 : -1)
             for x in x0..<x1 {
                 let i = y * lit.width + x
                 let v = Double(lit.luminance[i])
-                let d = baseLum.map { max(0, v - Double($0[i])) } ?? 0
+                let diff = baseLum.map { v - Double($0[i]) } ?? 0
+                let d = max(0, diff)
+                increase += d
+                decrease += max(0, -diff)
                 total += 1
                 if lit.maxCode[i] >= 250 { clipped += 1 } // 250/255 = 98 % signal
                 let cx = Double(x) + 0.5
@@ -375,7 +432,8 @@ public struct FrameMeasurer: Sendable {
         var m = FrameMeasure(face: true, left: mean(sum, 0), right: mean(sum, 1), top: mean(sum, 2), bottom: mean(sum, 3),
                              clipped: total > 0 ? round4(Double(clipped) / Double(total)) : nil,
                              faceBox: FaceBox(x: round4(box.x), y: round4(box.y), w: round4(box.w), h: round4(box.h)))
-        if useBase {
+        // Only a pair that looks like "same picture plus light" gives the light's own numbers (see `baselineDecrease`).
+        if useBase, decrease <= baselineDecrease * increase {
             m.lightLeft = mean(lightSum, 0)
             m.lightRight = mean(lightSum, 1)
             m.lightTop = mean(lightSum, 2)

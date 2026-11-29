@@ -159,6 +159,109 @@ final class FrameMeasurerTests: XCTestCase {
         XCTAssertNil(m.lightLeft)
     }
 
+    // MARK: VG-02: a baseline that no longer matches the frame
+
+    /// Same light, the subject leaned: frame and baseline differ only by motion. No light-only numbers.
+    func testMotionOnlyPairGivesNoLightNumbers() throws {
+        let img = try image("portrait_rembrandt")
+        let w = img.width, h = img.height
+        for shift in [0.02, 0.06, -0.06] {
+            let ctx = Self.context(w, h)
+            ctx.setFillColor(CGColor(gray: 0.15, alpha: 1))
+            ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+            ctx.draw(img, in: CGRect(x: CGFloat(Double(w) * shift), y: 0, width: CGFloat(w), height: CGFloat(h)))
+            let moved = ctx.makeImage()!
+            let m = try FrameMeasurer.measure(frameData: Self.encode(moved), baselineData: Self.encode(img), job: nil)
+            print("MEASURE motion-only pair, shift \(shift): \(Self.describe(m))")
+            XCTAssertTrue(m.face, "shift \(shift)")
+            XCTAssertNil(m.lightLeft, "shift \(shift): a motion-only pair must not give light-only numbers")
+            XCTAssertNil(m.lightRight)
+            XCTAssertFalse(m.summary.text.hasPrefix("Measured, this light"), m.summary.text)
+        }
+    }
+
+    func testBaselineConsistencyRuleOnSyntheticPixels() {
+        func img(_ cols: [Float]) -> LinearImage {
+            var lum = [Float]()
+            for _ in 0..<4 { lum += cols }
+            return LinearImage(width: 4, height: 4, luminance: lum, maxCode: [UInt8](repeating: 10, count: 16))
+        }
+        let all = FaceBox(x: 0, y: 0, w: 1, h: 1)
+        let base = img([0.1, 0.2, 0.3, 0.4])
+        // Light added on the left: only brighter.
+        let lit = FrameMeasurer.measure(img([0.2, 0.3, 0.3, 0.4]), baseline: base, box: all)
+        XCTAssertEqual(lit.lightLeft ?? -1, 0.1, accuracy: 1e-4)
+        XCTAssertEqual(lit.lightRight ?? -1, 0, accuracy: 1e-4)
+        // The same pixels moved one column: as much darker as brighter.
+        XCTAssertNil(FrameMeasurer.measure(img([0.2, 0.3, 0.4, 0.1]), baseline: base, box: all).lightLeft)
+        // Exposure dropped: darker everywhere.
+        XCTAssertNil(FrameMeasurer.measure(img([0.08, 0.16, 0.24, 0.32]), baseline: base, box: all).lightLeft)
+        // A little noise against a clear added light still counts (decrease 0.02 ≤ 0.25 × 0.2).
+        XCTAssertNotNil(FrameMeasurer.measure(img([0.3, 0.3, 0.29, 0.39]), baseline: base, box: all).lightLeft)
+    }
+
+    // MARK: VG-05: more than one face
+
+    func testChooseSubject() {
+        let a = FaceBox(x: 0.1, y: 0.2, w: 0.2, h: 0.3), b = FaceBox(x: 0.6, y: 0.2, w: 0.25, h: 0.35)
+        let small = FaceBox(x: 0.6, y: 0.1, w: 0.05, h: 0.07)
+        XCTAssertEqual(FrameMeasurer.chooseSubject([], previous: nil), .none)
+        XCTAssertEqual(FrameMeasurer.chooseSubject([b], previous: a), .face(b), "one face: that one, wherever it is")
+        XCTAssertEqual(FrameMeasurer.chooseSubject([a, b], previous: nil), .ambiguous, "two faces of similar size, no subject yet")
+        XCTAssertEqual(FrameMeasurer.chooseSubject([a, small], previous: nil), .face(a), "a clearly larger face is the subject")
+        let leaned = FaceBox(x: 0.13, y: 0.2, w: 0.2, h: 0.3)
+        XCTAssertEqual(FrameMeasurer.chooseSubject([b, leaned], previous: a), .face(leaned), "the larger face does not take over")
+        XCTAssertEqual(FrameMeasurer.chooseSubject([b, FaceBox(x: 0.4, y: 0.6, w: 0.1, h: 0.1)], previous: a), .ambiguous, "subject gone, two strangers")
+        let overlapping = FaceBox(x: 0.12, y: 0.22, w: 0.2, h: 0.3)
+        XCTAssertEqual(FrameMeasurer.chooseSubject([leaned, overlapping], previous: a), .ambiguous, "two faces where the subject was")
+    }
+
+    /// Two real faces side by side, the non-subject drawn larger (closer to the camera).
+    func testTwoFacesFollowTheSubjectNotTheLargest() throws {
+        let subjectImg = try image("portrait_rembrandt"), other = try image("portrait_soft")
+        let w = subjectImg.width, h = subjectImg.height
+        let ctx = Self.context(w * 2, h)
+        ctx.setFillColor(CGColor(gray: 0.2, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: w * 2, height: h))
+        ctx.draw(subjectImg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let scale = 1.4 * Double(h) / Double(other.height)
+        let ow = Double(other.width) * scale, oh = Double(other.height) * scale
+        ctx.saveGState()
+        ctx.clip(to: CGRect(x: w, y: 0, width: w, height: h))
+        ctx.draw(other, in: CGRect(x: Double(w) + (Double(w) - ow) / 2, y: (Double(h) - oh) / 2, width: ow, height: oh))
+        ctx.restoreGState()
+        let both = ctx.makeImage()!
+
+        let faces = try FrameMeasurer.detect(in: both, job: nil)
+        print("MEASURE two faces: \(faces)")
+        XCTAssertGreaterThanOrEqual(faces.count, 2, "both faces found")
+        let left = try XCTUnwrap(faces.min { $0.x < $1.x }), right = try XCTUnwrap(faces.max { $0.x < $1.x })
+        XCTAssertGreaterThan(right.w * right.h, left.w * left.h, "the other person is the larger face")
+        let largest = try XCTUnwrap(FrameMeasurer.largestFace(in: both))
+        XCTAssertGreaterThan(largest.x + largest.w / 2, 0.5, "largest-face selection would pick the other person")
+
+        let followed = try FrameMeasurer.measure(frame: both, baseline: nil, subject: left)
+        let fb = try XCTUnwrap(followed.faceBox)
+        XCTAssertLessThan(fb.x + fb.w / 2, 0.5, "follows the subject on the left: \(fb)")
+        let alone = try FrameMeasurer.measure(frame: subjectImg, baseline: nil)
+        assertClose(followed.left, alone.left, rel: 0.15, abs: 0.01, "same subject, same numbers (left)")
+        assertClose(followed.right, alone.right, rel: 0.15, abs: 0.01, "same subject, same numbers (right)")
+    }
+
+    func testTwoSimilarFacesWithoutASubjectAreNotMeasured() async throws {
+        let img = try image("portrait_rembrandt")
+        let w = img.width, h = img.height
+        let ctx = Self.context(w * 2, h)
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+        ctx.draw(Self.mirrored(img), in: CGRect(x: w, y: 0, width: w, height: h))
+        let both = ctx.makeImage()!
+        XCTAssertThrowsError(try FrameMeasurer.measure(frame: both, baseline: nil)) { error in
+            XCTAssertEqual(error as? FrameMeasureError, .ambiguousSubject)
+        }
+        let outcome = await FrameMeasurer(budget: .seconds(5)).measure(frame: try Self.encode(both), baseline: nil)
+        XCTAssertEqual(outcome, .skipped(FrameMeasureError.ambiguousSubject.localizedDescription), "the tick goes out without `measured`")
+    }
+
     // MARK: Pixel maths on synthetic data
 
     func testHalvesLinearLuminanceAndClipping() {
