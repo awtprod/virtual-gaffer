@@ -180,6 +180,100 @@ final class FrameMeasurerTests: XCTestCase {
         }
     }
 
+    /// The pixels of `img` in linear light, rewritten by `f(x, linear)` and re-encoded as sRGB.
+    static func relit(_ img: CGImage, _ f: (_ x: Int, _ w: Int, _ lin: Float) -> Float) -> CGImage {
+        let w = img.width, h = img.height
+        let ctx = context(w, h)
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let px = ctx.data!.bindMemory(to: UInt8.self, capacity: w * h * 4)
+        let lut = LinearImage.decode
+        for y in 0..<h {
+            for x in 0..<w {
+                for c in 0..<3 {
+                    let i = (y * w + x) * 4 + c
+                    let v = min(max(f(x, w, lut[Int(px[i])]), 0), 1)
+                    let s = v <= 0.0031308 ? v * 12.92 : 1.055 * powf(v, 1 / 2.4) - 0.055
+                    px[i] = UInt8((s * 255).rounded())
+                }
+            }
+        }
+        return ctx.makeImage()!
+    }
+
+    // MARK: Exposure drift: the camera brightens, no light changed
+
+    /// The Rembrandt face is lit from camera-left by the room. The camera's exposure rises (auto exposure, or
+    /// someone opened the iris) between the light-off baseline and the frame; no light is added. The difference
+    /// is the room's own light scaled up, so it is brighter on the left just like the room. It must not be sent
+    /// as this light's contribution: a fill planned on camera-right would be told it is on the wrong side.
+    func testExposureRiseAloneGivesNoLightSide() throws {
+        let base = try image("portrait_rembrandt")
+        for gain: Float in [1.3, 1.6, 2.0] {
+            let brighter = Self.relit(base) { _, _, v in v * gain }
+            let m = try FrameMeasurer.measure(frameData: Self.encode(brighter), baselineData: Self.encode(base), job: nil)
+            print("MEASURE exposure-only ×\(gain): \(Self.describe(m)) | \(m.summary.text)")
+            XCTAssertTrue(m.face, "×\(gain)")
+            XCTAssertNil(m.lightLeft, "×\(gain): an exposure rise is not this light")
+            XCTAssertNil(m.lightRight, "×\(gain)")
+            XCTAssertFalse(m.summary.text.hasPrefix("Measured, this light"), m.summary.text)
+        }
+    }
+
+    /// A real light added on the side the room already lights (camera-left on the Rembrandt face), more
+    /// lopsided than the room: still this light's numbers, still camera-left.
+    func testGenuineLightOnTheRoomsBrightSideStillCounts() throws {
+        let base = try image("portrait_rembrandt")
+        let lit = Self.relit(base) { x, w, v in v + 0.15 * max(0, 1 - Float(x) / (Float(w) * 0.5)) }
+        let m = try FrameMeasurer.measure(frameData: Self.encode(lit), baselineData: Self.encode(base), job: nil)
+        print("MEASURE room-side light: \(Self.describe(m)) | \(m.summary.text)")
+        let ll = try XCTUnwrap(m.lightLeft), lr = try XCTUnwrap(m.lightRight)
+        XCTAssertGreaterThan(ll, lr * 1.25)
+        XCTAssertTrue(m.summary.text.hasPrefix("Measured, this light: camera-left"), m.summary.text)
+    }
+
+    /// Exposure rose and a real light was added on the side the room does not favour: the light's side wins.
+    func testExposureRisePlusLightOnTheOtherSideStillCounts() throws {
+        let base = try image("portrait_rembrandt")
+        let lit = Self.relit(base) { x, w, v in v * 1.3 + 0.4 * max(0, 1 - Float(w - 1 - x) / (Float(w) * 0.5)) }
+        let m = try FrameMeasurer.measure(frameData: Self.encode(lit), baselineData: Self.encode(base), job: nil)
+        print("MEASURE exposure ×1.3 + right light: \(Self.describe(m)) | \(m.summary.text)")
+        XCTAssertNotNil(m.lightLeft)
+        XCTAssertTrue(m.summary.text.hasPrefix("Measured, this light: camera-right"), m.summary.text)
+    }
+
+    /// Exposure rose and a weak fill was added on camera-right, its planned side. Frame minus baseline is still
+    /// brighter on the left (the room, scaled up). That must not be sent as this light being on camera-left.
+    func testExposureRisePlusWeakFillIsNotCalledTheOtherSide() throws {
+        let base = try image("portrait_rembrandt")
+        let lit = Self.relit(base) { x, w, v in v * 1.6 + 0.03 * max(0, 1 - Float(w - 1 - x) / (Float(w) * 0.8)) }
+        let m = try FrameMeasurer.measure(frameData: Self.encode(lit), baselineData: Self.encode(base), job: nil)
+        print("MEASURE exposure ×1.6 + weak right fill: \(Self.describe(m)) | \(m.summary.text)")
+        XCTAssertFalse(m.summary.text.hasPrefix("Measured, this light: camera-left"), m.summary.text)
+    }
+
+    func testExposureRuleOnSyntheticPixels() {
+        func img(_ cols: [Float]) -> LinearImage {
+            var lum = [Float]()
+            for _ in 0..<4 { lum += cols }
+            return LinearImage(width: 4, height: 4, luminance: lum, maxCode: [UInt8](repeating: 10, count: 16))
+        }
+        let all = FaceBox(x: 0, y: 0, w: 1, h: 1)
+        let base = img([0.4, 0.3, 0.1, 0.1]) // the room lights the left: 0.35 vs 0.1
+        // Exposure ×1.5: light-only would read left 3.5×, the room's own ratio.
+        XCTAssertNil(FrameMeasurer.measure(img([0.6, 0.45, 0.15, 0.15]), baseline: base, box: all).lightLeft)
+        // A light on the left, more lopsided than the room (0.2 vs 0.01 = 20×): kept.
+        let left = FrameMeasurer.measure(img([0.6, 0.5, 0.11, 0.11]), baseline: base, box: all)
+        XCTAssertEqual(left.lightLeft ?? -1, 0.2, accuracy: 1e-4)
+        XCTAssertEqual(left.lightRight ?? -1, 0.01, accuracy: 1e-4)
+        // A light on the right, against the room: kept.
+        XCTAssertNotNil(FrameMeasurer.measure(img([0.4, 0.3, 0.2, 0.2]), baseline: base, box: all).lightRight)
+        // An even contribution names no side: sent as before (the server finds it inconclusive).
+        XCTAssertNotNil(FrameMeasurer.measure(img([0.45, 0.35, 0.15, 0.15]), baseline: base, box: all).lightLeft)
+        // A black baseline: its noise does not withhold a real light.
+        let black = img([0.002, 0.001, 0.001, 0.001])
+        XCTAssertNotNil(FrameMeasurer.measure(img([0.3, 0.3, 0.2, 0.2]), baseline: black, box: all).lightLeft)
+    }
+
     func testBaselineConsistencyRuleOnSyntheticPixels() {
         func img(_ cols: [Float]) -> LinearImage {
             var lum = [Float]()

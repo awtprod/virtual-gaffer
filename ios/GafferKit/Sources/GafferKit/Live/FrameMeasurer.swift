@@ -268,9 +268,18 @@ public struct FrameMeasurer: Sendable {
     /// The baseline's face must overlap the frame's this much (IoU) for the light-only numbers to be sent.
     public static let baselineOverlap = 0.5
     /// Over the face, the frame may be darker than the baseline by at most this share of how much brighter it
-    /// is. Adding a light only brightens; a moved subject or an exposure change darkens about as much as it
+    /// is. Adding a light only brightens; a moved subject or an exposure drop darkens about as much as it
     /// brightens. A guess, to tune on real footage.
     public static let baselineDecrease = 0.25
+    /// An exposure rise brightens every pixel by the same factor, so frame minus baseline is the baseline
+    /// scaled: it favours whichever side the room already lit, by the room's own ratio, and the decrease check
+    /// can't see it. A side the light-only numbers name must favour that side at least this many times more
+    /// than the baseline does, or they are not sent. A light on the side the room already favours, and no
+    /// more lopsided than the room, is withheld too: the model judges it, nothing is forced.
+    public static let baselineSideMargin = 1.25
+    /// Baseline half means below this (about sRGB code 10) count as this much in that comparison, so a black
+    /// baseline's noise doesn't decide it.
+    public static let baselineBlack = 0.003
     /// A face overlapping the previous tick's subject this much (IoU) is taken to be the same person.
     public static let followOverlap = 0.3
     /// With no previous subject, a second face at least this share of the largest one's area makes it unclear.
@@ -399,6 +408,7 @@ public struct FrameMeasurer: Sendable {
 
         var sum = [Double](repeating: 0, count: 4) // left, right, top, bottom
         var lightSum = [Double](repeating: 0, count: 4)
+        var baseSum = [Double](repeating: 0, count: 2) // left, right
         var count = [Int](repeating: 0, count: 4)
         var total = 0, clipped = 0
         var increase = 0.0, decrease = 0.0
@@ -408,7 +418,8 @@ public struct FrameMeasurer: Sendable {
             for x in x0..<x1 {
                 let i = y * lit.width + x
                 let v = Double(lit.luminance[i])
-                let diff = baseLum.map { v - Double($0[i]) } ?? 0
+                let b = baseLum.map { Double($0[i]) } ?? 0
+                let diff = baseLum == nil ? 0 : v - b
                 let d = max(0, diff)
                 increase += d
                 decrease += max(0, -diff)
@@ -419,6 +430,7 @@ public struct FrameMeasurer: Sendable {
                 if horiz >= 0 {
                     sum[horiz] += v
                     lightSum[horiz] += d
+                    baseSum[horiz] += b
                     count[horiz] += 1
                 }
                 if vert >= 0 {
@@ -433,13 +445,25 @@ public struct FrameMeasurer: Sendable {
                              clipped: total > 0 ? round4(Double(clipped) / Double(total)) : nil,
                              faceBox: FaceBox(x: round4(box.x), y: round4(box.y), w: round4(box.w), h: round4(box.h)))
         // Only a pair that looks like "same picture plus light" gives the light's own numbers (see `baselineDecrease`).
-        if useBase, decrease <= baselineDecrease * increase {
+        if useBase, decrease <= baselineDecrease * increase,
+           !looksLikeExposure(light: (mean(lightSum, 0), mean(lightSum, 1)), base: (mean(baseSum, 0), mean(baseSum, 1))) {
             m.lightLeft = mean(lightSum, 0)
             m.lightRight = mean(lightSum, 1)
             m.lightTop = mean(lightSum, 2)
             m.lightBottom = mean(lightSum, 3)
         }
         return m
+    }
+
+    /// True when the light-only halves would name a side (by the server's rule) that the baseline already
+    /// favours nearly as much: an exposure rise alone explains them (see `baselineSideMargin`).
+    static func looksLikeExposure(light: (Double?, Double?), base: (Double?, Double?)) -> Bool {
+        guard let l = light.0, let r = light.1, let bl0 = base.0, let br0 = base.1 else { return false }
+        let hi = max(l, r), lo = min(l, r)
+        guard hi >= FrameMeasure.conclusiveFloor, hi >= FrameMeasure.conclusiveRatio * lo else { return false }
+        let bl = max(bl0, baselineBlack), br = max(br0, baselineBlack)
+        // Brighter on the left: l/r must be at least the margin times bl/br (cross-multiplied, so r may be 0).
+        return l >= r ? l * br < baselineSideMargin * r * bl : r * bl < baselineSideMargin * l * br
     }
 
     static func round4(_ v: Double) -> Double { (v * 10000).rounded() / 10000 }

@@ -221,10 +221,15 @@ final class LiveServerTests: XCTestCase {
         let original = try FrameMeasurer.image(Data(contentsOf: url))
         let mirror = FrameMeasurerTests.mirrored(original)
         let frames = [("original", original), ("mirror", mirror)]
-        /// The same shot with the light off: only a dim, even room light is left.
+        /// The same shot with the light off: only a dim, even room light is left. The shot averaged with its
+        /// mirror (both sides lit alike), then darkened. Darkening alone would keep the light's lopsided shape in
+        /// the baseline, which is what an exposure change looks like, and the phone rightly withholds that.
         func lightOff(_ img: CGImage) -> CGImage {
             let ctx = FrameMeasurerTests.context(img.width, img.height)
             ctx.draw(img, in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
+            ctx.setAlpha(0.5)
+            ctx.draw(FrameMeasurerTests.mirrored(img), in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
+            ctx.setAlpha(1)
             ctx.setFillColor(CGColor(gray: 0, alpha: 0.6))
             ctx.fill(CGRect(x: 0, y: 0, width: img.width, height: img.height))
             return ctx.makeImage()!
@@ -278,6 +283,17 @@ final class LiveServerTests: XCTestCase {
         let (frameOnly, frameOnlySecs) = try await tick(opposite, withMeasured: true, withBaseline: false)
         print("LIVE measured OPPOSITE without baseline: status=\(frameOnly.status) say=\"\(frameOnly.say)\" detail=\(frameOnly.detail ?? "-") seconds=\(String(format: "%.2f", frameOnlySecs))")
         XCTAssertFalse(frameOnly.detail?.hasPrefix("Measured on the phone:") ?? false, "a whole-face reading must not get the deterministic answer: \(frameOnly.detail ?? "-")")
+
+        // Exposure-only: the frame lit on the opposite side, then the same frame 1.3× brighter (the camera's
+        // exposure rose, no light changed). As phone measures it, it must not get the deterministic answer.
+        let brighter = FrameMeasurerTests.relit(try FrameMeasurer.image(opposite.jpeg)) { _, _, v in v * 1.3 }
+        let brighterJpeg = try GuideFrameEncoder.jpeg(from: brighter)
+        let exposureOnly = try FrameMeasurer.measure(frame: try FrameMeasurer.image(brighterJpeg), baseline: try FrameMeasurer.image(opposite.jpeg))
+        print("LIVE measured exposure-only (\(opposite.name) ×1.3): \(FrameMeasurerTests.describe(exposureOnly)) | \(exposureOnly.summary.text)")
+        XCTAssertNil(exposureOnly.lightLeft, "an exposure rise alone is not this light")
+        let (exp, expSecs) = try await tick((opposite.name, brighterJpeg, opposite.jpeg, exposureOnly, nil), withMeasured: true)
+        print("LIVE measured exposure-only: status=\(exp.status) say=\"\(exp.say)\" detail=\(exp.detail ?? "-") seconds=\(String(format: "%.2f", expSecs))")
+        XCTAssertFalse(exp.detail?.hasPrefix("Measured on the phone:") ?? false, "an exposure-only pair must not get the deterministic answer: \(exp.detail ?? "-")")
 
         // Informational: the opposite frame without `measured`.
         let (bare, bareSecs) = try await tick(opposite, withMeasured: false)
