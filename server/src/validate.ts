@@ -2,7 +2,7 @@
 // length; unknown fields are ignored (contract), absent optional fields stay absent.
 import { HttpError, badRequest } from "./errors.ts";
 import { GUIDE_STATUSES } from "./types.ts";
-import type { CameraSettings, FrameMeasure, GuideStatus, GuideStep, Light, LightKind, LightSetting } from "./types.ts";
+import type { CameraSettings, FrameMeasure, GuideStatus, GuideStep, Light, LightKind, LightSetting, MediaSource } from "./types.ts";
 
 export const LIMITS = {
   maxLights: 24,
@@ -34,6 +34,15 @@ function optString(o: Obj, key: string, max: number, path: string): string | und
   const t = v.trim();
   if (t.length > max) throw badRequest(`${path}.${key} is longer than ${max} characters`);
   return t === "" ? undefined : t;
+}
+
+/** An optional instant (ISO 8601); returned normalised to UTC. */
+function optTimestamp(o: Obj, key: string, path: string): string | undefined {
+  const v = optString(o, key, 40, path);
+  if (v === undefined) return undefined;
+  const ms = Date.parse(v);
+  if (!Number.isFinite(ms)) throw badRequest(`${path}.${key} must be an ISO 8601 date-time`);
+  return new Date(ms).toISOString();
 }
 
 function reqString(o: Obj, key: string, max: number, path: string, allowEmpty = false): string {
@@ -187,6 +196,10 @@ export type RefineRequest = {
   lightStates: LightSetting[];
   camera?: CameraSettings;
   feedback?: string;
+  /** When the frame was taken, if the app knows (a library photo: unknown). */
+  frameCapturedAt?: string;
+  /** When `camera` was read from the camera; it is read separately from the frame. */
+  cameraReadAt?: string;
 };
 
 export function parseRefineRequest(body: unknown): RefineRequest {
@@ -197,6 +210,10 @@ export function parseRefineRequest(body: unknown): RefineRequest {
   const feedback = optString(o, "feedback", LIMITS.feedbackLength, "body");
   if (camera !== undefined) req.camera = camera;
   if (feedback !== undefined) req.feedback = feedback;
+  const frameCapturedAt = optTimestamp(o, "frameCapturedAt", "body");
+  const cameraReadAt = optTimestamp(o, "cameraReadAt", "body");
+  if (frameCapturedAt !== undefined) req.frameCapturedAt = frameCapturedAt;
+  if (cameraReadAt !== undefined) req.cameraReadAt = cameraReadAt;
   return req;
 }
 
@@ -210,6 +227,8 @@ export type GuideRequest = {
   lightStates: LightSetting[];
   history: { status: GuideStatus; say: string }[];
   feedback?: string;
+  /** Which camera the live picture comes from; undefined = not stated. */
+  source?: MediaSource;
   /** Only when the phone found a face: `face: false` is the same as no measurement. */
   measured?: FrameMeasure;
 };
@@ -316,6 +335,7 @@ export function parseGuideRequest(body: unknown, limits: GuideLimits): GuideRequ
     const measured = parseFrameMeasure(o.measured, "measured");
     if (measured.face) req.measured = measured;
   }
+  if (o.source !== undefined && o.source !== null) req.source = oneOf(o, "source", ["phone", "camera"] as const, "body");
   if (step === "position") req.lightId = lightId;
   if (feedback !== undefined) req.feedback = feedback;
   return req;

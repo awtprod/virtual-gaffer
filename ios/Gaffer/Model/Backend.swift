@@ -6,11 +6,20 @@ protocol GafferBackend: Sendable {
     var isDemo: Bool { get }
     func health() async throws -> Health
     func createSession(_ body: CreateSessionRequest) async throws -> Session
-    func upload(sessionId: String, kind: MediaKind, contentType: UploadContentType, body: UploadBody,
+    /// `source`: the camera that took it; nil when not known (a photo from the library).
+    func upload(sessionId: String, kind: MediaKind, source: MediaSource?, contentType: UploadContentType, body: UploadBody,
                 progress: (@Sendable (Double) -> Void)?) async throws -> Media
     func plan(sessionId: String, _ body: PlanRequest) async throws -> Plan
     func refine(sessionId: String, _ body: RefineRequest) async throws -> Refinement
     func guide(sessionId: String, _ body: GuideRequest) async throws -> GuideTick
+}
+
+extension GafferBackend {
+    /// Scout media, labelled as before (phone).
+    func upload(sessionId: String, kind: MediaKind, contentType: UploadContentType, body: UploadBody,
+                progress: (@Sendable (Double) -> Void)?) async throws -> Media {
+        try await upload(sessionId: sessionId, kind: kind, source: .phone, contentType: contentType, body: body, progress: progress)
+    }
 }
 
 struct LiveBackend: GafferBackend {
@@ -19,9 +28,9 @@ struct LiveBackend: GafferBackend {
 
     func health() async throws -> Health { try await api.health() }
     func createSession(_ body: CreateSessionRequest) async throws -> Session { try await api.createSession(body) }
-    func upload(sessionId: String, kind: MediaKind, contentType: UploadContentType, body: UploadBody,
+    func upload(sessionId: String, kind: MediaKind, source: MediaSource?, contentType: UploadContentType, body: UploadBody,
                 progress: (@Sendable (Double) -> Void)?) async throws -> Media {
-        try await api.uploadMedia(sessionId: sessionId, kind: kind, source: .phone, contentType: contentType, body: body, progress: progress)
+        try await api.uploadMedia(sessionId: sessionId, kind: kind, source: source, contentType: contentType, body: body, progress: progress)
     }
     func plan(sessionId: String, _ body: PlanRequest) async throws -> Plan { try await api.plan(sessionId: sessionId, body) }
     func refine(sessionId: String, _ body: RefineRequest) async throws -> Refinement { try await api.refine(sessionId: sessionId, body) }
@@ -46,7 +55,7 @@ actor DemoBackend: GafferBackend {
                        lights: body.lights, media: [], refinements: [])
     }
 
-    func upload(sessionId: String, kind: MediaKind, contentType: UploadContentType, body: UploadBody,
+    func upload(sessionId: String, kind: MediaKind, source: MediaSource?, contentType: UploadContentType, body: UploadBody,
                 progress: (@Sendable (Double) -> Void)?) async throws -> Media {
         for step in 1...5 {
             try await Task.sleep(for: .milliseconds(120))

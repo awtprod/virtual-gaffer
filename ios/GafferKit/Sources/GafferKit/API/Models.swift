@@ -381,13 +381,22 @@ public struct RefineRequest: Encodable, Sendable, Equatable {
     public var lightStates: [LightSetting]
     public var camera: CameraSettings?
     public var feedback: String?
+    /// ISO 8601: when the frame was taken; nil when unknown (a photo from the library).
+    public var frameCapturedAt: String?
+    /// ISO 8601: when `camera` was read. The settings are read from the camera separately from the frame.
+    public var cameraReadAt: String?
 
-    public init(frameMediaId: String, lightStates: [LightSetting], camera: CameraSettings? = nil, feedback: String? = nil) {
+    public init(frameMediaId: String, lightStates: [LightSetting], camera: CameraSettings? = nil, feedback: String? = nil,
+                frameCapturedAt: Date? = nil, cameraReadAt: Date? = nil) {
         self.frameMediaId = frameMediaId
         self.lightStates = lightStates
         self.camera = camera
         self.feedback = feedback
+        self.frameCapturedAt = frameCapturedAt.map(Self.iso)
+        self.cameraReadAt = camera == nil ? nil : cameraReadAt.map(Self.iso)
     }
+
+    static func iso(_ d: Date) -> String { ISO8601DateFormatter().string(from: d) }
 }
 
 // MARK: Live guide
@@ -503,6 +512,8 @@ public struct GuideRequest: Encodable, Sendable, Equatable {
     public var lightStates: [LightSetting]
     public var history: [GuideHistoryItem]?
     public var feedback: String?
+    /// Which camera the live picture comes from (contract "Live guide"); nil = not stated.
+    public var source: MediaSource?
 
     /// The contract allows at most this many history items.
     public static let maxHistory = 6

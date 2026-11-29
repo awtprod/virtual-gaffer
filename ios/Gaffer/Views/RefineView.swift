@@ -7,7 +7,8 @@ struct RefineView: View {
     @Environment(LightStore.self) private var lights
     @Environment(AppSettings.self) private var settings
     @State private var source: FrameSource?
-    @State private var frame: (data: Data, image: UIImage)?
+    /// `source`/`at`: who took the picture and when; nil for a library photo (not known).
+    @State private var frame: (data: Data, image: UIImage, source: MediaSource?, at: Date?)?
     @State private var feedback = ""
     @State private var captureError: String?
     @State private var cameraNote: String?
@@ -118,8 +119,9 @@ struct RefineView: View {
         captureError = nil
         do {
             let data = try await source.captureJPEG()
+            let at = Date()
             guard let image = UIImage(data: data) else { throw FrameSourceError.captureFailed("unreadable image") }
-            frame = (data, image)
+            frame = (data, image, .phone, at)
         } catch is CancellationError {
             captureError = "Capture was interrupted. Try again."
         } catch {
@@ -135,7 +137,7 @@ struct RefineView: View {
             }
             let scaled = img.scaledToFit(maxEdge: 2400)
             guard let jpeg = scaled.jpegData(compressionQuality: 0.85) else { throw ScoutError.unreadable }
-            frame = (jpeg, scaled)
+            frame = (jpeg, scaled, nil, nil)
         } catch {
             captureError = "Couldn't use that photo: \(error.localizedDescription)"
         }
@@ -143,13 +145,16 @@ struct RefineView: View {
 
     private func submit() async {
         guard let frame else { return }
+        let cameraReadAt = Date()
         let camera = await readCamera()
-        shoot.refine(frame: frame.data, preview: frame.image, feedback: feedback, camera: camera)
+        shoot.refine(frame: frame.data, preview: frame.image, source: frame.source, capturedAt: frame.at, feedback: feedback,
+                     camera: camera, cameraReadAt: cameraReadAt)
         self.frame = nil
         feedback = ""
     }
 
-    /// Best effort: the Blackmagic's current settings, if a camera address is set.
+    /// Best effort: the Blackmagic's current settings, if a camera address is set. They are read now, not from
+    /// the frame, and the request says so (with both times).
     private func readCamera() async -> CameraSettings? {
         cameraNote = nil
         let host = settings.cameraHost.trimmingCharacters(in: .whitespaces)

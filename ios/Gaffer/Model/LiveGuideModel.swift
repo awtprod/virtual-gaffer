@@ -170,7 +170,18 @@ final class LiveGuideModel {
         }
         let call: GuideCall
         do {
-            call = try shoot.guideCall()
+            let send = try shoot.guideCall()
+            // Tell the server which camera the picture comes from (the demo picture is neither).
+            let picture: MediaSource? = switch source.kind {
+            case .blackmagic: .camera
+            case .phone: .phone
+            case .demo: nil
+            }
+            call = { request in
+                var r = request
+                r.source = picture
+                return try await send(r)
+            }
         } catch {
             startProblem = error.localizedDescription
             return

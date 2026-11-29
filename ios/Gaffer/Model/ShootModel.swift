@@ -279,7 +279,10 @@ final class ShootModel {
 
     // MARK: Refine
 
-    func refine(frame: Data, preview: UIImage, feedback: String, camera: CameraSettings?) {
+    /// `source`/`capturedAt`: where and when the frame was taken (nil = unknown, a library photo).
+    /// `camera` is read from the Blackmagic separately, at `cameraReadAt`.
+    func refine(frame: Data, preview: UIImage, source: MediaSource?, capturedAt: Date?, feedback: String,
+                camera: CameraSettings?, cameraReadAt: Date?) {
         refineTask?.cancel()
         refinePhase = .working("Uploading the frame…")
         refineTask = Task { [weak self] in
@@ -287,11 +290,12 @@ final class ShootModel {
             do {
                 let b = try self.backend()
                 let sid = try await self.ensureSession(b)
-                let media = try await b.upload(sessionId: sid, kind: .frame, contentType: .jpeg, body: .data(frame), progress: nil)
+                let media = try await b.upload(sessionId: sid, kind: .frame, source: source, contentType: .jpeg, body: .data(frame), progress: nil)
                 self.refinePhase = .working("Comparing the frame with the look…")
                 let fb = feedback.trimmingCharacters(in: .whitespacesAndNewlines)
                 let r = try await b.refine(sessionId: sid, RefineRequest(frameMediaId: media.id, lightStates: self.lights.lightStates(),
-                                                                       camera: camera, feedback: fb.isEmpty ? nil : fb))
+                                                                       camera: camera, feedback: fb.isEmpty ? nil : fb,
+                                                                       frameCapturedAt: capturedAt, cameraReadAt: cameraReadAt))
                 self.rounds.insert(RefineRound(frame: preview, feedback: fb, refinement: r), at: 0)
                 self.refinePhase = .idle
             } catch GafferAPIError.cancelled {

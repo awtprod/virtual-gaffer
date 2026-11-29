@@ -121,7 +121,8 @@ enum DemoTour {
             if shoot.rounds.isEmpty {
                 let img = DemoFrameSource.render(round: 1)
                 if let data = img.jpegData(compressionQuality: 0.8) {
-                    shoot.refine(frame: data, preview: img, feedback: "Too hot on the forehead", camera: nil)
+                    shoot.refine(frame: data, preview: img, source: nil, capturedAt: Date(), feedback: "Too hot on the forehead",
+                                 camera: nil, cameraReadAt: nil)
                     await shoot.refineTask?.value
                 }
             }

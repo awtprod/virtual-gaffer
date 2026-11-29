@@ -149,12 +149,12 @@ public final class GafferAPI: Sendable {
 
     /// Raw-bytes upload. `progress` gets 0...1 as bytes are sent (called on a URLSession delegate queue).
     /// Cancelling the calling Task cancels the upload.
-    public func uploadMedia(sessionId: String, kind: MediaKind, source: MediaSource, contentType: UploadContentType,
+    /// `source` nil = not known (a picture imported from the photo library); the query parameter is left out.
+    public func uploadMedia(sessionId: String, kind: MediaKind, source: MediaSource?, contentType: UploadContentType,
                             body: UploadBody, progress: (@Sendable (Double) -> Void)? = nil) async throws -> Media {
-        var req = try request("POST", ["v1", "sessions", sessionId, "media"],
-                              query: [URLQueryItem(name: "kind", value: kind.rawValue),
-                                      URLQueryItem(name: "source", value: source.rawValue)],
-                              timeout: Self.uploadTimeout)
+        var query = [URLQueryItem(name: "kind", value: kind.rawValue)]
+        if let source { query.append(URLQueryItem(name: "source", value: source.rawValue)) }
+        var req = try request("POST", ["v1", "sessions", sessionId, "media"], query: query, timeout: Self.uploadTimeout)
         req.setValue(contentType.rawValue, forHTTPHeaderField: "Content-Type")
         let delegate = UploadProgressDelegate(progress: progress)
         let data: Data
